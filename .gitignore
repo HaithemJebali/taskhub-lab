@@ -1,4 +1,6 @@
 __pycache__/
 *.egg-info/
 build/
-attacker/work/
+attacker/work/*
+!attacker/work/*.py
+!attacker/work/*.html

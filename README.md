@@ -27,6 +27,7 @@ Each tag is the state of the lab at the end of a chapter:
 | `ch02` | TaskHub 1.0, as built in Chapter 2 |
 | `ch03` | plus the threat model (`threatmodel/`) |
 | `ch04` | plus security requirements and acceptance tests (`tests/`) |
+| `ch05` | plus the web attacks of Chapter 5 (`attacker/work/`) |
 
 `git diff ch02 ch03` shows what a chapter changed.
 
