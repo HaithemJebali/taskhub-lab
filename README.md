@@ -28,6 +28,7 @@ Each tag is the state of the lab at the end of a chapter:
 | `ch03` | plus the threat model (`threatmodel/`) |
 | `ch04` | plus security requirements and acceptance tests (`tests/`) |
 | `ch05` | plus the web attacks of Chapter 5 (`attacker/work/`) |
+| `ch06` | plus the API attacks of Chapter 6 |
 
 `git diff ch02 ch03` shows what a chapter changed.
 

