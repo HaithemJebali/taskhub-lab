@@ -1,0 +1,170 @@
+# TaskHub 1.0 threat register
+# likelihood and impact: 1 (low) .. 3 (high)
+- id: T01
+  element: API
+  stride: Information disclosure
+  threat: A user reads or changes tasks, comments and attachments of another customer by changing an ID
+  likelihood: 3
+  impact: 3
+  chapter: 8
+- id: T02
+  element: API
+  stride: Elevation of privilege
+  threat: A user makes himself an administrator by sending extra fields to his profile
+  likelihood: 2
+  impact: 3
+  chapter: 8
+- id: T03
+  element: API
+  stride: Tampering
+  threat: SQL injection in search reads or changes the whole database
+  likelihood: 3
+  impact: 3
+  chapter: 9
+- id: T04
+  element: Web front end
+  stride: Spoofing
+  threat: Script in a comment runs in other users' browsers and takes over their sessions (stored XSS)
+  likelihood: 3
+  impact: 2
+  chapter: 9
+- id: T05
+  element: Web front end
+  stride: Tampering
+  threat: A foreign web page makes a logged-in user's browser post comments or changes (CSRF)
+  likelihood: 2
+  impact: 2
+  chapter: 9
+- id: T06
+  element: Login
+  stride: Spoofing
+  threat: Passwords are guessed or taken from other breaches (no rate limit, no MFA)
+  likelihood: 3
+  impact: 2
+  chapter: 8
+- id: T07
+  element: Password reset
+  stride: Spoofing
+  threat: The reset code is predictable from the time of the request
+  likelihood: 2
+  impact: 3
+  chapter: 8
+- id: T08
+  element: Sessions
+  stride: Spoofing
+  threat: A stolen session token stays valid forever; logout and password change do not end it
+  likelihood: 2
+  impact: 2
+  chapter: 8
+- id: T09
+  element: Database
+  stride: Information disclosure
+  threat: Leaked password hashes (unsalted MD5) are cracked within minutes
+  likelihood: 2
+  impact: 3
+  chapter: 10
+- id: T10
+  element: Repository
+  stride: Information disclosure
+  threat: Database password and admin API key are in the source code and its history
+  likelihood: 3
+  impact: 3
+  chapter: 10
+- id: T11
+  element: API
+  stride: Elevation of privilege
+  threat: The static admin API key, once known, gives access to all user data
+  likelihood: 2
+  impact: 3
+  chapter: 10
+- id: T12
+  element: Attachments
+  stride: Tampering
+  threat: A file name with ../ writes files outside the upload directory
+  likelihood: 2
+  impact: 3
+  chapter: 9
+- id: T13
+  element: API
+  stride: Information disclosure
+  threat: Debug mode shows stack traces and SQL statements to anyone
+  likelihood: 3
+  impact: 1
+  chapter: 9
+- id: T14
+  element: Dependencies
+  stride: Elevation of privilege
+  threat: Known vulnerabilities in outdated libraries are exploited
+  likelihood: 3
+  impact: 2
+  chapter: 15
+- id: T15
+  element: Build
+  stride: Tampering
+  threat: A malicious or look-alike package is installed by the build (typosquatting, dependency confusion)
+  likelihood: 2
+  impact: 3
+  chapter: 12
+- id: T16
+  element: CI/CD pipeline
+  stride: Elevation of privilege
+  threat: Code from a pull request runs with the release credentials and publishes a manipulated release
+  likelihood: 2
+  impact: 3
+  chapter: 12
+- id: T17
+  element: CLI
+  stride: Spoofing
+  threat: The client does not verify TLS certificates; a man in the middle steals the session token
+  likelihood: 2
+  impact: 2
+  chapter: 10
+- id: T18
+  element: CLI
+  stride: Tampering
+  threat: Self-update installs any package from a URL the server names, without a signature check
+  likelihood: 2
+  impact: 3
+  chapter: 12
+- id: T19
+  element: CLI
+  stride: Elevation of privilege
+  threat: A crafted attachment name runs commands on the user's computer when the attachment is opened
+  likelihood: 2
+  impact: 3
+  chapter: 9
+- id: T20
+  element: CLI
+  stride: Information disclosure
+  threat: The session token is stored in a file that other local users can read
+  likelihood: 1
+  impact: 2
+  chapter: 10
+- id: T21
+  element: API
+  stride: Repudiation
+  threat: Nobody can tell who read or changed which data; attacks leave no trace
+  likelihood: 3
+  impact: 2
+  chapter: 13
+- id: T22
+  element: API
+  stride: Denial of service
+  threat: Unlimited requests and uploads exhaust the service for all customers
+  likelihood: 2
+  impact: 2
+  chapter: 11
+- id: T23
+  element: Containers
+  stride: Elevation of privilege
+  threat: A compromised API container runs as root and reaches the database and the host
+  likelihood: 2
+  impact: 2
+  chapter: 11
+- id: T24
+  element: Cloud platform
+  stride: Elevation of privilege
+  threat: The cloud provider's control plane or hardware is compromised
+  likelihood: 1
+  impact: 3
+  accepted: Responsibility of the cloud provider under the shared responsibility model; covered by its certifications and the hosting contract (Chapter 17)
