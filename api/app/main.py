@@ -1,17 +1,59 @@
-"""TaskHub 1.1 - REST API and web front end."""
+"""TaskHub 1.2 - REST API and web front end."""
 import datetime
+import logging
 import os
+import re
+import secrets
 
-from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
+from psycopg import sql
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import access, auth, config, db
 from .auth import Admin, ApiUser, WebUser
 
-app = FastAPI(title="TaskHub", version="1.1.0", debug=config.DEBUG)
-templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
+HERE = os.path.dirname(__file__)
+app = FastAPI(title="TaskHub", version="1.2.0", debug=config.DEBUG)
+app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
+templates = Jinja2Templates(directory=os.path.join(HERE, "templates"), auto_reload=False)
+log = logging.getLogger("taskhub")
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+                               f"form-action 'self' {config.OIDC_ISSUER.split('/realms')[0]}; "
+                               "frame-ancestors 'none'; base-uri 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.update(SECURITY_HEADERS)
+    return response
+
+
+@app.exception_handler(Exception)
+async def internal_error(request: Request, exc: Exception):
+    """Unexpected errors: full details in the log, a reference number for the client."""
+    ref = secrets.token_hex(4)
+    log.exception("internal error %s on %s %s", ref, request.method, request.url.path)
+    return JSONResponse({"detail": "internal error", "reference": ref}, status_code=500)
+
+
+def comment_format(body: str) -> Markup:
+    """Escapes a comment completely, then allows **bold** and line breaks - nothing else."""
+    html = str(escape(body))
+    html = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html)
+    return Markup(html.replace("\n", "<br>"))
+
+
+templates.env.filters["comment_format"] = comment_format
 
 
 # ---------------------------------------------------------------- request and response models
@@ -115,7 +157,8 @@ def api_update_task(task_id: int, body: TaskUpdate, user=ApiUser):
     changes = body.model_dump(exclude_unset=True)
     check_assignee(task["project_id"], changes.get("assignee_id"))
     for field, value in changes.items():          # field names come from the model, not the client
-        db.execute(f"UPDATE tasks SET {field} = %s WHERE id = %s", (value, task_id))
+        db.execute(sql.SQL("UPDATE tasks SET {} = %s WHERE id = %s").format(sql.Identifier(field)),
+                   (value, task_id))
     return access.task(user, task_id)
 
 
@@ -134,28 +177,35 @@ def api_add_comment(task_id: int, body: CommentCreate, user=ApiUser):
                       (task_id, user["id"], body.body))
 
 
+def like_pattern(text: str) -> str:
+    """Makes user text match literally inside LIKE: escapes the wildcards % and _."""
+    return "%" + re.sub(r"([\\%_])", r"\\\1", text) + "%"
+
+
 @app.get("/api/search")
-def api_search(q: str, user=ApiUser):
-    return db.query(f"""SELECT t.id, t.title, t.project_id FROM tasks t
-                        JOIN project_members m ON m.project_id = t.project_id
-                        WHERE m.user_id = {user['id']} AND t.title ILIKE '%{q}%'
-                        ORDER BY t.id""")
+def api_search(q: str = Query(max_length=200), user=ApiUser):
+    return db.query("""SELECT t.id, t.title, t.project_id FROM tasks t
+                       JOIN project_members m ON m.project_id = t.project_id
+                       WHERE m.user_id = %s AND t.title ILIKE %s
+                       ORDER BY t.id""", (user["id"], like_pattern(q)))
 
 
 @app.post("/api/tasks/{task_id}/attachments", status_code=201)
 async def api_upload(task_id: int, file: UploadFile, user=ApiUser):
     access.task(user, task_id)
-    path = os.path.join(config.UPLOAD_DIR, file.filename)
-    with open(path, "wb") as f:
+    stored_as = secrets.token_hex(16)              # the client's file name never becomes a path
+    with open(os.path.join(config.UPLOAD_DIR, stored_as), "wb") as f:
         f.write(await file.read())
-    return db.execute("INSERT INTO attachments (task_id, filename) VALUES (%s, %s) RETURNING *",
-                      (task_id, file.filename))
+    name = os.path.basename((file.filename or "file").replace("\\", "/"))[:200] or "file"
+    return db.execute("""INSERT INTO attachments (task_id, filename, stored_as) VALUES (%s, %s, %s)
+                         RETURNING id, task_id, filename""", (task_id, name, stored_as))
 
 
 @app.get("/api/attachments/{attachment_id}")
 def api_download(attachment_id: int, user=ApiUser):
     att = access.attachment(user, attachment_id)
-    return FileResponse(os.path.join(config.UPLOAD_DIR, att["filename"]))
+    return FileResponse(os.path.join(config.UPLOAD_DIR, att["stored_as"]),
+                        media_type="application/octet-stream", filename=att["filename"])
 
 
 # ---------------------------------------------------------------- API: admin and client
@@ -191,11 +241,14 @@ def web_callback(code: str, state: str):
 
 
 @app.post("/logout")
-def web_logout(request: Request):
+def web_logout(request: Request, csrf: str = Form(None)):
     try:
-        auth.end_session(auth.web_user(request)["sid"])
+        user = auth.web_user(request)
     except HTTPException:
-        pass
+        user = None
+    if user:
+        auth.check_csrf(user, csrf)
+        auth.end_session(user["sid"])
     response = RedirectResponse(f"{config.OIDC_ISSUER}/protocol/openid-connect/logout?"
                                 f"client_id={config.OIDC_CLIENT_ID}&post_logout_redirect_uri="
                                 f"{config.PUBLIC_URL}/", status_code=303)
@@ -231,10 +284,13 @@ def web_project(request: Request, project_id: int, user=WebUser):
 def web_task(request: Request, task_id: int, user=WebUser):
     return templates.TemplateResponse("task.html", {
         "request": request, "user": user, "task": access.task(user, task_id),
-        "comments": api_comments(task_id, user)})
+        "comments": api_comments(task_id, user),
+        "attachments": db.query("SELECT id, filename FROM attachments WHERE task_id = %s ORDER BY id",
+                                (task_id,))})
 
 
 @app.post("/tasks/{task_id}/comments")
-def web_comment(task_id: int, body: str = Form(...), user=WebUser):
+def web_comment(task_id: int, body: str = Form(...), csrf: str = Form(None), user=WebUser):
+    auth.check_csrf(user, csrf)
     api_add_comment(task_id, CommentCreate(body=body), user)
     return RedirectResponse(f"/tasks/{task_id}", status_code=303)

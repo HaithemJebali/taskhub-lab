@@ -33,6 +33,7 @@ Each tag is the state of the lab at the end of a chapter:
 | `ch06` | plus the API attacks of Chapter 6 |
 | `ch07` | plus the supply chain lab (`supplychain/`, `ci/insecure-workflow.yml`) |
 | `ch08` | TaskHub 1.1: login with Keycloak, access control (needs `.env`, see `.env.example`) |
+| `ch09` | TaskHub 1.2: injection, XSS, CSRF, uploads, error handling fixed |
 
 `git diff ch02 ch03` shows what a chapter changed.
 

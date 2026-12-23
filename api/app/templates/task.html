@@ -2,9 +2,12 @@
 <p><a href="/projects/{{ task.project_id }}">&larr; Project</a></p>
 <h3>{{ task.title }}</h3>
 <p>{{ task.description }}</p>
+{% if attachments %}<h4>Attachments</h4>
+<ul>{% for a in attachments %}<li>{{ a.filename }}</li>{% endfor %}</ul>{% endif %}
 <h4>Comments</h4>
-{% for c in comments %}<div class="comment"><b>{{ c.author }}</b><br>{{ c.body | safe }}</div>{% endfor %}
+{% for c in comments %}<div class="comment"><b>{{ c.author }}</b><br>{{ c.body | comment_format }}</div>{% endfor %}
 <form method="post" action="/tasks/{{ task.id }}/comments">
+<input type="hidden" name="csrf" value="{{ user.csrf }}">
 <p><textarea name="body" rows="3" cols="60"></textarea></p>
 <p><button>Add comment</button></p></form>
 {% endblock %}

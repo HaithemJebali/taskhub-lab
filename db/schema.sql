@@ -1,4 +1,4 @@
--- TaskHub 1.1 database schema
+-- TaskHub 1.2 database schema
 CREATE TABLE users (
     id    SERIAL PRIMARY KEY,
     sub   TEXT UNIQUE,                  -- subject of the user at the identity provider
@@ -10,6 +10,7 @@ CREATE TABLE web_sessions (
     user_id    INTEGER NOT NULL REFERENCES users(id),
     sid        TEXT NOT NULL,           -- session at the identity provider
     roles      TEXT NOT NULL DEFAULT '',
+    csrf       TEXT NOT NULL,           -- token that every form of this session must send
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_seen  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -49,7 +50,8 @@ CREATE TABLE comments (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE attachments (
-    id       SERIAL PRIMARY KEY,
-    task_id  INTEGER NOT NULL REFERENCES tasks(id),
-    filename TEXT NOT NULL
+    id        SERIAL PRIMARY KEY,
+    task_id   INTEGER NOT NULL REFERENCES tasks(id),
+    filename  TEXT NOT NULL,            -- name the user gave the file, for display only
+    stored_as TEXT NOT NULL UNIQUE      -- random name on disk, chosen by TaskHub
 );

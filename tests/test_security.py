@@ -116,9 +116,14 @@ def test_sr04_comment_html_is_escaped():
 
 
 def test_sr05_session_cookie_attributes():
-    cookie = web_login("carol").headers.get("set-cookie", "").lower()
-    assert "httponly" in cookie
-    assert re.search(r"samesite=(lax|strict)", cookie)
+    set_cookie = web_login("carol").headers.get("set-cookie", "")
+    assert "httponly" in set_cookie.lower()
+    assert re.search(r"samesite=(lax|strict)", set_cookie.lower())
+    # a form post without the session's CSRF token must be refused
+    session = {"Cookie": set_cookie.split(";")[0]}
+    forged = httpx.post(f"{BASE}/tasks/{NORDLICHT_TASK}/comments", headers=session,
+                        data={"body": "forged by another site"})
+    assert forged.status_code == 403
 
 
 # ---------------------------------------------------------------- authentication and sessions

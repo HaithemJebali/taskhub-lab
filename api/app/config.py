@@ -4,9 +4,9 @@ import os
 DATABASE_URL = os.environ.get(
     "DATABASE_URL", "postgresql://taskhub:Tk-db-2024-prod@db:5432/taskhub")
 UPLOAD_DIR = os.environ.get("UPLOAD_DIR", "/data/uploads")
-DEBUG = True
-CLIENT_VERSION = "1.1.0"
-CLIENT_URL = "https://downloads.nordlicht.example/taskhub/taskhub_cli-1.1.0-py3-none-any.whl"
+DEBUG = os.environ.get("TASKHUB_DEBUG") == "1"     # never in production
+CLIENT_VERSION = "1.2.0"
+CLIENT_URL = "https://downloads.nordlicht.example/taskhub/taskhub_cli-1.2.0-py3-none-any.whl"
 
 # OpenID Connect: Keycloak realm "taskhub"
 OIDC_ISSUER = os.environ["OIDC_ISSUER"]                    # as it appears in tokens

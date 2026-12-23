@@ -2,8 +2,10 @@
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
+import tempfile
 import time
 
 import httpx
@@ -132,13 +134,15 @@ def cmd_add(args, cfg):
 
 def cmd_open(args, cfg):
     """Open a task's attachment with the system viewer."""
-    c = client(cfg)
-    r = c.get(f"/api/attachments/{args.attachment}")
-    name = r.headers.get("content-disposition", "").split("filename=")[-1].strip('"') or "file"
-    path = os.path.join("/tmp", name)
+    r = client(cfg).get(f"/api/attachments/{args.attachment}")
+    if r.status_code >= 400:
+        ok(r)
+    name = r.headers.get("content-disposition", "").split("filename=")[-1].strip('"')
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(name)).lstrip(".") or "attachment"
+    path = os.path.join(tempfile.mkdtemp(prefix="taskhub-"), name)   # private directory, mode 700
     with open(path, "wb") as f:
         f.write(r.content)
-    subprocess.run(f"xdg-open {path}", shell=True)
+    subprocess.run(["xdg-open", path], check=False)      # a list: no shell sees the name
 
 
 def cmd_self_update(args, cfg):

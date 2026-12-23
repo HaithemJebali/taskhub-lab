@@ -81,12 +81,12 @@ def web_user(request: Request) -> dict:
           AND last_seen > now() - make_interval(mins => %s)
           AND created_at > now() - make_interval(hours => %s)
           AND sid NOT IN (SELECT sid FROM revoked_sessions)
-        RETURNING user_id, sid, roles""",
+        RETURNING user_id, sid, roles, csrf""",
         (_hash(token), config.SESSION_IDLE_MINUTES, config.SESSION_MAX_HOURS))
     if not row:
         raise HTTPException(401, "session expired")
     user = db.query_one("SELECT * FROM users WHERE id = %s", (row["user_id"],))
-    return {**user, "roles": row["roles"].split(), "sid": row["sid"]}
+    return {**user, "roles": row["roles"].split(), "sid": row["sid"], "csrf": row["csrf"]}
 
 
 def login_url() -> str:
@@ -115,9 +115,17 @@ def finish_login(code: str, state: str) -> str:
     claims = verify_token(r.json()["access_token"])
     user = user_from_claims(claims)
     token = secrets.token_urlsafe(32)
-    db.execute("INSERT INTO web_sessions (token_hash, user_id, sid, roles) VALUES (%s, %s, %s, %s)",
-               (_hash(token), user["id"], claims["sid"], " ".join(user["roles"])))
+    db.execute("""INSERT INTO web_sessions (token_hash, user_id, sid, roles, csrf)
+                  VALUES (%s, %s, %s, %s, %s)""",
+               (_hash(token), user["id"], claims["sid"], " ".join(user["roles"]),
+                secrets.token_urlsafe(32)))
     return token
+
+
+def check_csrf(user: dict, submitted: str | None):
+    """Forms of a cookie session must send the session's CSRF token; bearer requests cannot be forged."""
+    if "csrf" in user and not secrets.compare_digest(submitted or "", user["csrf"]):
+        raise HTTPException(403, "invalid CSRF token")
 
 
 def end_session(sid: str):
