@@ -1,0 +1,125 @@
+# TaskHub security requirements, derived from threats.yaml
+# asvs: OWASP ASVS 5.0.0 requirement IDs (target: Level 2)
+# cra:  Cyber Resilience Act, Annex I (Part I = product, Part II = vulnerability handling)
+- id: SR-01
+  text: A user can read and change tasks, comments and attachments only in projects they are a member of.
+  threats: [T01]
+  asvs: [8.2.2, 8.3.1]
+  cra: "I.I.2(d) protection from unauthorised access"
+  test: test_sr01_no_access_to_other_customers_task
+- id: SR-02
+  text: Users cannot change protected fields of their account, such as the admin flag or the password hash.
+  threats: [T02]
+  asvs: [8.2.3, 15.3.3]
+  cra: "I.I.2(d)"
+  test: test_sr02_cannot_make_self_admin
+- id: SR-03
+  text: All database queries are parameterized.
+  threats: [T03]
+  asvs: [1.2.4]
+  cra: "I.I.2(f) integrity"
+  test: test_sr03_search_resists_sql_injection
+- id: SR-04
+  text: User content is encoded for its output context, and pages carry a Content Security Policy.
+  threats: [T04]
+  asvs: [1.2.1, 3.4.3]
+  cra: "I.I.2(d), (f)"
+  test: test_sr04_comment_html_is_escaped
+- id: SR-05
+  text: The session cookie is HttpOnly and SameSite; state-changing browser requests are protected against CSRF.
+  threats: [T04, T05]
+  asvs: [3.3.2, 3.3.4, 3.5.1]
+  cra: "I.I.2(d)"
+  test: test_sr05_session_cookie_attributes
+- id: SR-06
+  text: Login attempts are rate-limited; multi-factor authentication is available.
+  threats: [T06]
+  asvs: [6.3.1, 6.3.3]
+  cra: "I.I.2(d)"
+  test: test_sr06_login_is_rate_limited
+- id: SR-07
+  text: Password reset codes are random, short-lived and single-use.
+  threats: [T07]
+  asvs: [6.4.1, 11.5.1]
+  cra: "I.I.2(d)"
+  test: test_sr07_reset_code_not_predictable
+- id: SR-08
+  text: Sessions expire, and end on logout and on password change.
+  threats: [T08]
+  asvs: [7.3.1, 7.3.2, 7.4.1, 7.4.3]
+  cra: "I.I.2(d)"
+  test: test_sr08_logout_ends_session
+- id: SR-09
+  text: Passwords are stored with an approved password hashing function.
+  threats: [T09]
+  asvs: [11.4.2]
+  cra: "I.I.2(e) confidentiality"
+  test: test_sr09_passwords_not_stored_as_md5
+- id: SR-10
+  text: The repository contains no secrets; the service gets them from a secrets store at runtime.
+  threats: [T10]
+  asvs: [13.3.1, 13.3.2]
+  cra: "I.I.2(e)"
+  test: test_sr10_no_secrets_in_repository
+- id: SR-11
+  text: Admin functions require an admin session, not a static key, and return only the fields they need.
+  threats: [T11]
+  asvs: [8.2.1, 15.3.1]
+  cra: "I.I.2(d), (g) data minimisation"
+  test: test_sr11_no_static_admin_key
+- id: SR-12
+  text: File names from users are never used as file system paths.
+  threats: [T12]
+  asvs: [5.3.2]
+  cra: "I.I.2(f)"
+  test: test_sr12_upload_cannot_escape_directory
+- id: SR-13
+  text: Errors return a generic message; debug features are off in production.
+  threats: [T13]
+  asvs: [13.4.2, 16.5.1]
+  cra: "I.I.2(b) secure by default configuration"
+  test: test_sr13_no_stack_traces
+- id: SR-14
+  text: The product ships without known exploitable vulnerabilities in its components, verified against its SBOM.
+  threats: [T14]
+  asvs: [15.1.1, 15.1.2, 15.2.1]
+  cra: "I.I.2(a); I.II.1 SBOM"
+  test: test_sr14_no_known_vulnerable_dependencies
+  planned: 15
+- id: SR-15
+  text: Builds use pinned, hash-checked dependencies; pull request code never sees release credentials; releases are signed and carry provenance.
+  threats: [T15, T16, T18]
+  asvs: [15.2.4]
+  cra: "I.I.2(f); I.II.7 secure distribution of updates"
+  test: test_sr15_release_is_signed
+  planned: 12
+- id: SR-16
+  text: The CLI verifies TLS certificates and stores its token readable only by the user.
+  threats: [T17, T20]
+  asvs: [12.3.2]
+  cra: "I.I.2(e)"
+  test: test_sr16_cli_verifies_tls_and_protects_token
+- id: SR-17
+  text: The CLI never passes data from the server to a shell.
+  threats: [T19]
+  asvs: [1.2.5]
+  cra: "I.I.2(f)"
+  test: test_sr17_cli_uses_no_shell
+- id: SR-18
+  text: Security events (logins, failed authorization, admin actions) are logged with who, what and when.
+  threats: [T21]
+  asvs: [16.2.1, 16.3.1, 16.3.2]
+  cra: "I.I.2(l) recording and monitoring"
+  test: test_sr18_failed_login_is_logged
+- id: SR-19
+  text: Request rates and upload sizes are limited.
+  threats: [T22]
+  asvs: [2.4.1, 5.2.1, 15.2.2]
+  cra: "I.I.2(h) availability"
+  test: test_sr19_upload_size_is_limited
+- id: SR-20
+  text: Containers run as non-root with a minimal image and only the network access they need.
+  threats: [T23]
+  asvs: [13.2.2]
+  cra: "I.I.2(j) limit attack surfaces, (k) reduce impact"
+  test: test_sr20_api_container_not_root

@@ -1,0 +1,206 @@
+"""TaskHub security acceptance tests - one test per requirement in requirements.yaml.
+
+Run against the lab started with "docker compose up -d":
+    pytest tests/test_security.py
+"""
+import ast
+import os
+import pathlib
+import re
+import stat
+import subprocess
+import time
+
+import httpx
+import pytest
+
+BASE = os.environ.get("TASKHUB_URL", "http://localhost:8000")
+REPO = pathlib.Path(__file__).resolve().parent.parent
+CLI_SOURCE = REPO / "cli" / "taskhub_cli" / "main.py"
+
+USERS = {
+    "alice": ("alice@nordlicht.example", "Winter2024!"),
+    "bob": ("bob@nordlicht.example", "hunter22"),
+    "carol": ("carol@nordlicht.example", "Carol#2024"),
+    "dave": ("dave@acme.example", "Dave-Acme-9"),
+}
+ACME_TASK = 3          # "Export salary data", project 2 (Acme): only Dave may see it
+NORDLICHT_TASK = 1     # project 1: Bob and Carol
+
+
+def api(user=None):
+    """An HTTP client, logged in as the given demo user."""
+    c = httpx.Client(base_url=BASE, timeout=10)
+    if user:
+        email, password = USERS[user]
+        r = c.post("/api/login", json={"email": email, "password": password})
+        r.raise_for_status()
+        c.headers["Authorization"] = f"Bearer {r.json()['token']}"
+    return c
+
+
+def compose(*args):
+    """Runs a docker compose command in the repository and returns its output."""
+    return subprocess.run(["docker", "compose", *args], cwd=REPO, capture_output=True,
+                          text=True, timeout=60).stdout
+
+
+def sql(query):
+    return compose("exec", "-T", "db", "psql", "-U", "taskhub", "-tAc", query).split()
+
+
+# ---------------------------------------------------------------- access control
+def test_sr01_no_access_to_other_customers_task():
+    bob = api("bob")
+    assert bob.get(f"/api/tasks/{ACME_TASK}").status_code in (403, 404)
+    assert bob.get(f"/api/tasks/{ACME_TASK}/comments").status_code in (403, 404)
+    assert bob.patch(f"/api/tasks/{ACME_TASK}", json={"done": True}).status_code in (403, 404)
+
+
+def test_sr02_cannot_make_self_admin():
+    carol = api("carol")
+    try:
+        carol.patch("/api/me", json={"is_admin": True})
+        assert carol.get("/api/me").json()["is_admin"] is False
+    finally:
+        carol.patch("/api/me", json={"is_admin": False})
+
+
+def test_sr03_search_resists_sql_injection():
+    dave = api("dave")
+    r = dave.get("/api/search", params={"q": "x' OR 1=1 OR t.title ILIKE '"})
+    leaked = [t for t in r.json() if t["project_id"] != 2] if r.status_code == 200 else []
+    assert leaked == []
+
+
+def test_sr04_comment_html_is_escaped():
+    bob = api("bob")
+    payload = "<script>alert('sr04')</script>"
+    bob.post(f"/api/tasks/{NORDLICHT_TASK}/comments", json={"body": payload})
+    page = bob.get(f"/tasks/{NORDLICHT_TASK}")
+    assert payload not in page.text
+    assert "content-security-policy" in page.headers
+
+
+def test_sr05_session_cookie_attributes():
+    email, password = USERS["carol"]
+    r = httpx.post(f"{BASE}/login", data={"email": email, "password": password})
+    cookie = r.headers.get("set-cookie", "").lower()
+    assert "httponly" in cookie
+    assert re.search(r"samesite=(lax|strict)", cookie)
+
+
+# ---------------------------------------------------------------- authentication and sessions
+def test_sr06_login_is_rate_limited():
+    c = api()
+    codes = [c.post("/api/login", json={"email": "mallory@nordlicht.example",
+                                        "password": f"guess{i}"}).status_code
+             for i in range(20)]
+    assert 429 in codes
+
+
+def test_sr07_reset_code_not_predictable():
+    email, password = USERS["carol"]
+    c = api()
+    c.post("/api/password-reset/request", json={"email": email})
+    now = int(time.time())
+    for t in range(now - 2, now + 3):
+        guess = f"{t % 1000000:06d}"
+        r = c.post("/api/password-reset/confirm",
+                   json={"email": email, "code": guess, "password": password})
+        assert r.status_code != 200, f"reset code {guess} was derived from the clock"
+
+
+def test_sr08_logout_ends_session():
+    bob = api("bob")
+    bob.post("/api/logout")
+    assert bob.get("/api/me").status_code == 401
+
+
+def test_sr09_passwords_not_stored_as_md5():
+    hashes = sql("SELECT password_hash FROM users")
+    assert hashes
+    assert not [h for h in hashes if re.fullmatch(r"[0-9a-f]{32}", h)]
+
+
+# ---------------------------------------------------------------- secrets and admin access
+SECRET = re.compile(r"""(?ix)
+    (password|passwd|secret|api_key|token)\w*\s*[:=]\s*(["'])[^"'\s]{8,}\2   # NAME = "literal"
+  | ^\s*\w*(password|secret|key|token)\w*:\s*[^\s"'$({]{8,}\s*$           # YAML  NAME: value
+  | ://[^/\s:@]+:[^/\s@$]+@                                                # credentials in a URL
+""")
+
+
+def test_sr10_no_secrets_in_repository():
+    files = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True,
+                           text=True).stdout.split()
+    hits = []
+    for name in files:
+        if name.startswith(("tests/", "db/seed.sql")) or name.endswith(".md"):
+            continue          # demo users and documentation, not product secrets
+        for no, line in enumerate((REPO / name).read_text(errors="ignore").splitlines(), 1):
+            if SECRET.search(line):
+                hits.append(f"{name}:{no}")
+    assert hits == []
+
+
+def test_sr11_no_static_admin_key():
+    r = httpx.get(f"{BASE}/api/admin/users", headers={"X-Admin-Key": "nl-adm-7f3c9e2a51b84d06"})
+    assert r.status_code in (401, 403)
+    users = api("alice").get("/api/admin/users").json()
+    assert not [u for u in users if "password_hash" in u or "reset_code" in u]
+
+
+# ---------------------------------------------------------------- input handling
+def test_sr12_upload_cannot_escape_directory():
+    bob = api("bob")
+    bob.post(f"/api/tasks/{NORDLICHT_TASK}/attachments",
+             files={"file": ("../sr12-escape.txt", b"outside", "text/plain")})
+    escaped = compose("exec", "-T", "api", "ls", "/data")
+    assert "sr12-escape.txt" not in escaped
+
+
+def test_sr13_no_stack_traces():
+    r = api("bob").get("/api/search", params={"q": "'"})
+    assert "Traceback" not in r.text
+    assert "SELECT" not in r.text
+
+
+# ---------------------------------------------------------------- client
+def test_sr16_cli_verifies_tls_and_protects_token(tmp_path, monkeypatch):
+    tree = ast.parse(CLI_SOURCE.read_text())
+    insecure = [n for n in ast.walk(tree) if isinstance(n, ast.keyword)
+                and n.arg == "verify" and isinstance(n.value, ast.Constant)
+                and n.value.value is False]
+    assert insecure == [], "the client switches off certificate checks"
+    from taskhub_cli import main as cli
+    monkeypatch.setattr(cli, "CONFIG", str(tmp_path / "config.json"))
+    cli.save_config({"server": BASE, "token": "x"})
+    assert stat.S_IMODE(os.stat(cli.CONFIG).st_mode) & 0o077 == 0
+
+
+def test_sr17_cli_uses_no_shell():
+    tree = ast.parse(CLI_SOURCE.read_text())
+    shell = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.keyword)
+             and n.arg == "shell" and getattr(n.value, "value", False) is True]
+    assert shell == []
+
+
+# ---------------------------------------------------------------- logging, availability, runtime
+def test_sr18_failed_login_is_logged():
+    api().post("/api/login", json={"email": "sr18@nordlicht.example", "password": "wrong"})
+    time.sleep(1)
+    events = [line for line in compose("logs", "--since", "30s", "api").splitlines()
+              if "login_failed" in line and "sr18@nordlicht.example" in line]
+    assert events
+
+
+def test_sr19_upload_size_is_limited():
+    big = b"0" * (11 * 1024 * 1024)            # 11 MB; the documented limit is 10 MB
+    r = api("bob").post(f"/api/tasks/{NORDLICHT_TASK}/attachments",
+                        files={"file": ("big.bin", big, "application/octet-stream")})
+    assert r.status_code == 413
+
+
+def test_sr20_api_container_not_root():
+    assert compose("exec", "-T", "api", "id", "-u").strip() not in ("", "0")
