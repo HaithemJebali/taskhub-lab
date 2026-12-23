@@ -33,3 +33,8 @@ Each tag is the state of the lab at the end of a chapter:
 
 The vulnerabilities are by design, so please don't report them. Errors in the book or
 in the lab instructions are welcome as GitHub issues. See SECURITY.md.
+
+## License
+
+The code in this repository is licensed under the MIT License (see LICENSE).
+The book text is not part of this repository and remains under the author's copyright.
