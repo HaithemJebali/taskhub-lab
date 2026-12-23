@@ -2,7 +2,7 @@
 FROM python:3.12-slim AS build
 RUN python -m venv /opt/venv
 COPY requirements.txt /tmp/requirements.txt
-RUN /opt/venv/bin/pip install --no-cache-dir -r /tmp/requirements.txt
+RUN /opt/venv/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
 
 # Runtime stage: no pip cache, no build tools, no root
 FROM python:3.12-slim

@@ -36,6 +36,7 @@ Each tag is the state of the lab at the end of a chapter:
 | `ch09` | TaskHub 1.2: injection, XSS, CSRF, uploads, error handling fixed |
 | `ch10` | TaskHub 1.3: TLS, secrets with SOPS, Argon2, key rotation (run `scripts/lab-ca.sh` first) |
 | `ch11` | TaskHub 1.4: hardened containers, limits, Kubernetes manifests (`k8s/`) |
+| `ch12` | TaskHub 1.5: hash-locked dependencies, secure pipelines (`ci/github/`), signed client updates |
 
 `git diff ch02 ch03` shows what a chapter changed.
 

@@ -1,4 +1,4 @@
-"""TaskHub 1.4 - REST API and web front end."""
+"""TaskHub 1.5 - REST API and web front end."""
 import datetime
 import logging
 import os
@@ -19,7 +19,7 @@ from . import access, auth, config, db
 from .auth import Admin, ApiUser, WebUser
 
 HERE = os.path.dirname(__file__)
-app = FastAPI(title="TaskHub", version="1.4.0", debug=config.DEBUG)
+app = FastAPI(title="TaskHub", version="1.5.0", debug=config.DEBUG)
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"), auto_reload=False)
 log = logging.getLogger("taskhub")

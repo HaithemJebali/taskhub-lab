@@ -92,7 +92,6 @@
   asvs: [15.2.4]
   cra: "I.I.2(f); I.II.7 secure distribution of updates"
   test: test_sr15_release_is_signed
-  planned: 12
 - id: SR-16
   text: The CLI verifies TLS certificates and stores its token readable only by the user.
   threats: [T17, T20]

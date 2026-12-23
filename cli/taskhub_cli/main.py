@@ -10,7 +10,7 @@ import time
 
 import httpx
 
-from . import __version__
+from . import __version__, release
 
 CONFIG = os.path.expanduser("~/.taskhub/config.json")
 DEFAULT_SERVER = "https://taskhub.nordlicht.example"
@@ -157,13 +157,32 @@ def cmd_open(args, cfg):
     subprocess.run(["xdg-open", path], check=False)      # a list: no shell sees the name
 
 
+def version_tuple(v):
+    return tuple(int(part) for part in v.split("."))
+
+
 def cmd_self_update(args, cfg):
+    """Installs a newer CLI - only if it is signed with Nordlicht's release key."""
     info = ok(client(cfg).get("/api/client/latest"))
-    if info["version"] == __version__:
+    if version_tuple(info["version"]) <= version_tuple(__version__):
         print(f"taskhub {__version__} is up to date")
         return
-    print(f"Updating to {info['version']} from {info['url']}")
-    subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", info["url"]], check=True)
+    if not info["url"].startswith("https://"):
+        sys.exit("Refusing an update that is not served over HTTPS")
+    print(f"Downloading {info['version']} from {info['url']}")
+    with httpx.Client(verify=tls(cfg), timeout=60, follow_redirects=True) as c:
+        wheel = c.get(info["url"])
+        bundle = c.get(info["url"] + ".sigstore.json")
+    if wheel.status_code != 200 or bundle.status_code != 200:
+        sys.exit("Download failed")
+    try:
+        release.verify(wheel.content, bundle.text)
+    except release.InvalidRelease as e:
+        sys.exit(f"Update rejected: {e}")
+    path = os.path.join(tempfile.mkdtemp(prefix="taskhub-"), os.path.basename(info["url"]))
+    with open(path, "wb") as f:
+        f.write(wheel.content)
+    subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", path], check=True)
 
 
 def main():

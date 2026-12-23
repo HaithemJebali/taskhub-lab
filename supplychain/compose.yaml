@@ -6,6 +6,8 @@ services:
       - ./public:/packages
   pypi-internal:            # Nordlicht's internal index
     build: .
+    # never forward unknown names to the public index (Chapter 12)
+    command: ["pypi-server", "run", "-p", "8080", "-a", ".", "-P", ".", "--disable-fallback", "/packages"]
     volumes:
       - ./internal:/packages
 networks:

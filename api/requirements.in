@@ -1,0 +1,10 @@
+# Direct dependencies of the TaskHub API. requirements.txt is generated from this file:
+#   pip-compile --generate-hashes --output-file=requirements.txt requirements.in
+fastapi==0.109.0
+uvicorn==0.27.0
+python-multipart==0.0.6
+jinja2==3.1.2
+psycopg[binary]==3.1.17
+pydantic==2.5.3
+PyJWT[crypto]==2.10.1
+httpx==0.28.1

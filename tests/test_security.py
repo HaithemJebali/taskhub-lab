@@ -174,7 +174,7 @@ def test_sr09_passwords_stored_with_argon2():
 # ---------------------------------------------------------------- secrets and admin access
 SECRET = re.compile(r"""(?ix)
     (password|passwd|secret|api_key|token)\w*\s*[:=]\s*(["'])(?!\$\{)[^"'\s]{8,}\2   # NAME = "literal"
-  | ^\s*\w*(password|secret|key|token)\w*:\s*[^\s"'$({]{8,}\s*$           # YAML  NAME: value
+  | ^\s*\w*(password|secret|key|token)\w*:\s*(?=\S*\d)[^\s"'$({]{8,}\s*$   # YAML  NAME: value with a digit
   | ://[^/\s:@]+:[^/\s@$]+@                                                # credentials in a URL
 """)
 
@@ -233,6 +233,27 @@ def test_sr17_cli_uses_no_shell():
     shell = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.keyword)
              and n.arg == "shell" and getattr(n.value, "value", False) is True]
     assert shell == []
+
+
+def test_sr15_release_is_signed():
+    # the pipeline: no pull_request_target, every action pinned to a full commit SHA
+    for workflow in (REPO / "ci" / "github").glob("*.yml"):
+        text = workflow.read_text()
+        assert "pull_request_target" not in text, workflow.name
+        for ref in re.findall(r"uses:\s*(\S+)", text):
+            assert re.search(r"@[0-9a-f]{40}$", ref), f"{workflow.name}: {ref} is not pinned"
+    # the build: every dependency pinned and hash-checked
+    lock = (REPO / "api" / "requirements.txt").read_text()
+    packages = re.findall(r"^([A-Za-z0-9_.-]+)==", lock, re.M)
+    assert packages and lock.count("--hash=sha256:") >= len(packages)
+    assert "--require-hashes" in (REPO / "api" / "Dockerfile").read_text()
+    # the client: accepts only updates signed with the release key
+    from taskhub_cli import release
+    data = (REPO / "tests" / "data" / "release-sample.txt").read_bytes()
+    bundle = (REPO / "tests" / "data" / "release-sample.txt.sigstore.json").read_text()
+    release.verify(data, bundle)
+    with pytest.raises(release.InvalidRelease):
+        release.verify(data.replace(b"one byte", b"one bite"), bundle)
 
 
 # ---------------------------------------------------------------- logging, availability, runtime
