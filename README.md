@@ -1,0 +1,35 @@
+# TaskHub lab
+
+Companion code for **Securing Software Products** (Hands-On Product Security, Book 2) by Haithem Jebali.
+
+> **Warning: TaskHub is insecure on purpose.** It contains SQL injection, broken access control,
+> hard-coded secrets and other flaws for you to find, exploit and fix. Run it only on your own
+> machine or in an isolated lab network. Never deploy it where others can reach it, and never
+> reuse its passwords and keys anywhere. All secrets in this repository are fake.
+
+## Quick start
+
+```text
+git checkout ch02
+mkdir -p attacker/work
+docker compose up -d --build
+```
+
+Then open http://localhost:8000 and sign in as `carol@nordlicht.example` / `Carol#2024`.
+`docker compose down -v` resets the lab.
+
+## Chapter states
+
+Each tag is the state of the lab at the end of a chapter:
+
+| Tag | Content |
+| --- | --- |
+| `ch02` | TaskHub 1.0, as built in Chapter 2 |
+| `ch03` | plus the threat model (`threatmodel/`) |
+
+`git diff ch02 ch03` shows what a chapter changed.
+
+## Reporting problems
+
+The vulnerabilities are by design, so please don't report them. Errors in the book or
+in the lab instructions are welcome as GitHub issues. See SECURITY.md.
