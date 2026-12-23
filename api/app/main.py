@@ -1,9 +1,11 @@
-"""TaskHub 1.3 - REST API and web front end."""
+"""TaskHub 1.4 - REST API and web front end."""
 import datetime
 import logging
 import os
 import re
 import secrets
+import time
+from collections import defaultdict, deque
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -17,7 +19,7 @@ from . import access, auth, config, db
 from .auth import Admin, ApiUser, WebUser
 
 HERE = os.path.dirname(__file__)
-app = FastAPI(title="TaskHub", version="1.3.0", debug=config.DEBUG)
+app = FastAPI(title="TaskHub", version="1.4.0", debug=config.DEBUG)
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"), auto_reload=False)
 log = logging.getLogger("taskhub")
@@ -37,6 +39,31 @@ async def security_headers(request: Request, call_next):
     response = await call_next(request)
     response.headers.update(SECURITY_HEADERS)
     return response
+
+
+_requests: dict[str, deque] = defaultdict(deque)
+
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    """Limits requests per client: by token for API calls, by address otherwise.
+
+    In-memory and per instance - enough for one container; several instances need the
+    limit at the gateway or in a shared store.
+    """
+    limit, window = config.RATE_LIMIT
+    auth_header = request.headers.get("Authorization", "")
+    client = auth_header[-32:] if auth_header else (request.client.host if request.client else "?")
+    if len(_requests) > 50_000:                     # bound the memory an attacker can make us use
+        _requests.clear()
+    now, hits = time.monotonic(), _requests[client]
+    while hits and hits[0] < now - window:
+        hits.popleft()
+    if len(hits) >= limit:
+        return JSONResponse({"detail": "too many requests"}, status_code=429,
+                            headers={"Retry-After": str(window)})
+    hits.append(now)
+    return await call_next(request)
 
 
 @app.exception_handler(Exception)
@@ -195,8 +222,15 @@ def api_search(q: str = Query(max_length=200), user=ApiUser):
 async def api_upload(task_id: int, file: UploadFile, user=ApiUser):
     access.task(user, task_id)
     stored_as = secrets.token_hex(16)              # the client's file name never becomes a path
-    with open(os.path.join(config.UPLOAD_DIR, stored_as), "wb") as f:
-        f.write(await file.read())
+    path, size = os.path.join(config.UPLOAD_DIR, stored_as), 0
+    with open(path, "wb") as f:
+        while chunk := await file.read(1024 * 1024):
+            size += len(chunk)
+            if size > config.MAX_UPLOAD_BYTES:
+                f.close()
+                os.remove(path)
+                raise HTTPException(413, "file too large")
+            f.write(chunk)
     name = os.path.basename((file.filename or "file").replace("\\", "/"))[:200] or "file"
     return db.execute("""INSERT INTO attachments (task_id, filename, stored_as) VALUES (%s, %s, %s)
                          RETURNING id, task_id, filename""", (task_id, name, stored_as))

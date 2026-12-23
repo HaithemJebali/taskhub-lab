@@ -10,8 +10,7 @@ services:
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
       - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
       - dbdata:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
+    networks: [backend]                 # not reachable from the attacker's network, no published port
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.4
     command: ["start-dev", "--import-realm"]
@@ -29,6 +28,7 @@ services:
       - ./.secrets/tls/ca.crt:/opt/keycloak/conf/lab-ca.crt:ro
     ports:
       - "8080:8080"
+    networks: [frontend]
   api:
     build: ./api
     depends_on: [db, keycloak]
@@ -47,10 +47,23 @@ services:
       - uploads:/data/uploads
       - ./.secrets/tls/server.crt:/run/tls/server.crt:ro
       - ./.secrets/tls/server.key:/run/tls/server.key:ro
+    group_add: ["${LAB_GID:-1000}"]     # lets the container user read the key (mode 640, your group)
+    read_only: true                     # the root file system cannot be changed
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512M, pids: 200}
+    networks: [frontend, backend]
   attacker:
     build: ./attacker
     volumes:
       - ./attacker/work:/work
+    networks: [frontend]
+networks:
+  frontend:
+  backend:
 volumes:
   dbdata:
   uploads:

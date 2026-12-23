@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: keycloak, namespace: taskhub}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: keycloak}}
+  template:
+    metadata: {labels: {app: keycloak}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8.4
+          imagePullPolicy: IfNotPresent
+          args: ["start-dev", "--import-realm"]
+          env:
+            - {name: KC_HTTP_HOST, value: 0.0.0.0}
+            - {name: KC_HOSTNAME, value: "http://localhost:8080"}
+            - {name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC, value: "true"}
+            - {name: KC_TRUSTSTORE_PATHS, value: /opt/keycloak/conf/tls/ca.crt}
+            - {name: KC_BOOTSTRAP_ADMIN_USERNAME, value: admin}
+            - name: KC_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom: {secretKeyRef: {name: taskhub-secrets, key: KEYCLOAK_ADMIN_PASSWORD}}
+            - name: TASKHUB_WEB_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: taskhub-secrets, key: TASKHUB_WEB_CLIENT_SECRET}}
+            - name: TASKHUB_SUPPORT_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: taskhub-secrets, key: TASKHUB_SUPPORT_CLIENT_SECRET}}
+          ports: [{containerPort: 8080}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 250m, memory: 512Mi}
+            limits: {cpu: "2", memory: 1Gi}
+          volumeMounts:
+            - {name: realm, mountPath: /opt/keycloak/data/import, readOnly: true}
+            - {name: tls, mountPath: /opt/keycloak/conf/tls, readOnly: true}
+      volumes:
+        - name: realm
+          configMap: {name: keycloak-realm}
+        - name: tls
+          secret: {secretName: taskhub-tls, items: [{key: ca.crt, path: ca.crt}]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: keycloak, namespace: taskhub}
+spec:
+  selector: {app: keycloak}
+  ports: [{port: 8080}]

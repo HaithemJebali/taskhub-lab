@@ -10,5 +10,5 @@ services:
       - ./internal:/packages
 networks:
   default:
-    name: taskhub_default
+    name: taskhub_frontend
     external: true

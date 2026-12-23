@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: taskhub}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec:
+      automountServiceAccountToken: false     # TaskHub never talks to the Kubernetes API
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: taskhub-api:1.4.0
+          imagePullPolicy: IfNotPresent
+          args: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
+                 "--ssl-certfile", "/run/tls/tls.crt", "--ssl-keyfile", "/run/tls/tls.key",
+                 "--ssl-ciphers", "ECDHE+AESGCM:ECDHE+CHACHA20"]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: taskhub-secrets, key: POSTGRES_PASSWORD}}
+            - {name: DATABASE_URL, value: "postgresql://taskhub:$(POSTGRES_PASSWORD)@db:5432/taskhub"}
+            - {name: OIDC_ISSUER, value: "http://localhost:8080/realms/taskhub"}
+            - {name: OIDC_INTERNAL_URL, value: "http://keycloak:8080/realms/taskhub"}
+            - name: OIDC_CLIENT_SECRET
+              valueFrom: {secretKeyRef: {name: taskhub-secrets, key: TASKHUB_WEB_CLIENT_SECRET}}
+            - {name: PUBLIC_URL, value: "https://localhost:8000"}
+          ports: [{containerPort: 8000}]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          readinessProbe:
+            httpGet: {path: /api/auth-config, port: 8000, scheme: HTTPS}
+          volumeMounts:
+            - {name: tls, mountPath: /run/tls, readOnly: true}
+            - {name: uploads, mountPath: /data/uploads}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tls
+          secret:
+            secretName: taskhub-tls
+            defaultMode: 0440            # readable by the pod's group (fsGroup), nobody else
+            items: [{key: server.crt, path: tls.crt}, {key: server.key, path: tls.key}]
+        - name: uploads
+          persistentVolumeClaim: {claimName: uploads}
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: uploads, namespace: taskhub}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api, namespace: taskhub}
+spec:
+  selector: {app: api}
+  ports: [{port: 8000}]

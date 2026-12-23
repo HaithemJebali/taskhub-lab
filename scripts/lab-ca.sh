@@ -18,6 +18,7 @@ extendedKeyUsage=serverAuth
 subjectAltName=DNS:localhost,DNS:api,IP:127.0.0.1
 EXT
 rm server.csr
-chmod 600 ca.key server.key
+chmod 600 ca.key
+chmod 640 server.key                # group-readable: the API container joins your group (Chapter 11)
 chmod 644 ca.crt server.crt
 openssl x509 -in server.crt -noout -subject -ext subjectAltName -enddate

@@ -1,0 +1,11 @@
+# TaskHub's namespace. Pod Security Admission rejects every pod that does not meet
+# the "restricted" profile: non-root, no privilege escalation, no capabilities, seccomp.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: taskhub
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted
