@@ -4,3 +4,8 @@ build/
 attacker/work/*
 !attacker/work/*.py
 !attacker/work/*.html
+!attacker/work/*.patch
+!attacker/work/evil-common/
+!attacker/work/typosquat/
+supplychain/public/
+dist/

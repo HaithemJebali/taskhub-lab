@@ -1,0 +1,14 @@
+# Chapter 7: two package indexes in the TaskHub lab network
+services:
+  pypi-public:              # plays pypi.org - anybody can upload
+    build: .
+    volumes:
+      - ./public:/packages
+  pypi-internal:            # Nordlicht's internal index
+    build: .
+    volumes:
+      - ./internal:/packages
+networks:
+  default:
+    name: taskhub_default
+    external: true

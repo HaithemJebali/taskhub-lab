@@ -1,0 +1,32 @@
+# TaskHub 1.0 build pipeline - INSECURE ON PURPOSE (Chapter 7).
+# Do not copy this file to .github/workflows in a public repository.
+name: build-and-release
+on:
+  pull_request_target:          # runs in the context of the base repository - with its secrets
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}   # the pull request's code
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r api/requirements.txt pytest httpx
+      - run: pytest -q tests -k unit
+        env:
+          PYPI_TOKEN: ${{ secrets.PYPI_TOKEN }}               # to publish the CLI
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }} # to push images
+      - if: github.event_name == 'push'
+        run: |
+          echo "$REGISTRY_PASSWORD" | docker login -u nordlicht --password-stdin registry.nordlicht.example
+          docker build -t registry.nordlicht.example/taskhub-api:latest api
+          docker push registry.nordlicht.example/taskhub-api:latest
+          pip install build twine && python -m build cli && twine upload -u __token__ -p "$PYPI_TOKEN" cli/dist/*
+        env:
+          PYPI_TOKEN: ${{ secrets.PYPI_TOKEN }}
+          REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
