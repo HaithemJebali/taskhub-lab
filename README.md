@@ -29,6 +29,7 @@ Each tag is the state of the lab at the end of a chapter:
 | `ch04` | plus security requirements and acceptance tests (`tests/`) |
 | `ch05` | plus the web attacks of Chapter 5 (`attacker/work/`) |
 | `ch06` | plus the API attacks of Chapter 6 |
+| `ch07` | plus the supply chain lab (`supplychain/`, `ci/insecure-workflow.yml`) |
 
 `git diff ch02 ch03` shows what a chapter changed.
 
@@ -41,3 +42,6 @@ in the lab instructions are welcome as GitHub issues. See SECURITY.md.
 
 The code in this repository is licensed under the MIT License (see LICENSE).
 The book text is not part of this repository and remains under the author's copyright.
+
+`ci/insecure-workflow.yml` is the insecure pipeline of Chapter 7. It is deliberately not in
+`.github/workflows`, so GitHub never runs it. Do not move it there.
