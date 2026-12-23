@@ -4,6 +4,7 @@ Run against the lab started with "docker compose up -d":
     pytest tests/test_security.py
 """
 import ast
+import html
 import os
 import pathlib
 import re
@@ -15,28 +16,60 @@ import httpx
 import pytest
 
 BASE = os.environ.get("TASKHUB_URL", "http://localhost:8000")
+IDP = os.environ.get("TASKHUB_IDP", "http://localhost:8080/realms/taskhub")
+TOKEN_URL = f"{IDP}/protocol/openid-connect/token"
 REPO = pathlib.Path(__file__).resolve().parent.parent
 CLI_SOURCE = REPO / "cli" / "taskhub_cli" / "main.py"
+ENV = dict(line.split("=", 1) for line in (REPO / ".env").read_text().split()
+           if "=" in line) if (REPO / ".env").exists() else {}
 
-USERS = {
-    "alice": ("alice@nordlicht.example", "Winter2024!"),
-    "bob": ("bob@nordlicht.example", "hunter22"),
-    "carol": ("carol@nordlicht.example", "Carol#2024"),
-    "dave": ("dave@acme.example", "Dave-Acme-9"),
+USERS = {                                      # lab accounts in keycloak/realm-taskhub.json
+    "alice": ("alice@nordlicht.example", "Alice-Admin-Lab-26"),
+    "bob": ("bob@nordlicht.example", "Bob-Berg-Lab-2026"),
+    "carol": ("carol@nordlicht.example", "Carol-Chen-Lab-26"),
+    "dave": ("dave@acme.example", "Dave-Acme-Lab-26"),
 }
 ACME_TASK = 3          # "Export salary data", project 2 (Acme): only Dave may see it
 NORDLICHT_TASK = 1     # project 1: Bob and Carol
 
 
+def token(email, password):
+    """Logs in at Keycloak with the lab-only test client (password grant)."""
+    return httpx.post(TOKEN_URL, data={"grant_type": "password", "client_id": "taskhub-tests",
+                                       "username": email, "password": password, "scope": "openid"})
+
+
 def api(user=None):
-    """An HTTP client, logged in as the given demo user."""
+    """An HTTP client for the API, logged in as the given demo user."""
     c = httpx.Client(base_url=BASE, timeout=10)
     if user:
-        email, password = USERS[user]
-        r = c.post("/api/login", json={"email": email, "password": password})
+        r = token(*USERS[user])
         r.raise_for_status()
-        c.headers["Authorization"] = f"Bearer {r.json()['token']}"
+        c.headers["Authorization"] = f"Bearer {r.json()['access_token']}"
     return c
+
+
+def support():
+    """An HTTP client with the support team's service account (client credentials)."""
+    r = httpx.post(TOKEN_URL, data={"grant_type": "client_credentials"},
+                   auth=("taskhub-support", ENV.get("TASKHUB_SUPPORT_CLIENT_SECRET", "")))
+    r.raise_for_status()
+    return httpx.Client(base_url=BASE, timeout=10,
+                        headers={"Authorization": f"Bearer {r.json()['access_token']}"})
+
+
+def web_login(user):
+    """Logs in to the web front end like a browser does; returns the callback response."""
+    c = httpx.Client(timeout=10)
+    to_idp = c.get(f"{BASE}/login").headers["location"]
+    form = c.get(to_idp).text
+    action = html.unescape(re.search(r'action="([^"]+)"', form).group(1))
+    email, password = USERS[user]
+    # Keycloak marks its cookies Secure; a browser sends them to http://localhost, httpx does not
+    cookies = "; ".join(f"{k.name}={k.value}" for k in c.cookies.jar)
+    to_app = c.post(action, data={"username": email, "password": password},
+                    headers={"Cookie": cookies}).headers["location"]
+    return c.get(to_app)
 
 
 def compose(*args):
@@ -83,20 +116,17 @@ def test_sr04_comment_html_is_escaped():
 
 
 def test_sr05_session_cookie_attributes():
-    email, password = USERS["carol"]
-    r = httpx.post(f"{BASE}/login", data={"email": email, "password": password})
-    cookie = r.headers.get("set-cookie", "").lower()
+    cookie = web_login("carol").headers.get("set-cookie", "").lower()
     assert "httponly" in cookie
     assert re.search(r"samesite=(lax|strict)", cookie)
 
 
 # ---------------------------------------------------------------- authentication and sessions
 def test_sr06_login_is_rate_limited():
-    c = api()
-    codes = [c.post("/api/login", json={"email": "mallory@nordlicht.example",
-                                        "password": f"guess{i}"}).status_code
-             for i in range(20)]
-    assert 429 in codes
+    email = "lockout-test@nordlicht.example"          # lab account that only this test uses
+    for i in range(6):
+        token(email, f"guess-{i}")
+    assert token(email, "Lockout-Test-2026").status_code != 200, "no lockout after 6 failures"
 
 
 def test_sr07_reset_code_not_predictable():
@@ -125,7 +155,7 @@ def test_sr09_passwords_not_stored_as_md5():
 
 # ---------------------------------------------------------------- secrets and admin access
 SECRET = re.compile(r"""(?ix)
-    (password|passwd|secret|api_key|token)\w*\s*[:=]\s*(["'])[^"'\s]{8,}\2   # NAME = "literal"
+    (password|passwd|secret|api_key|token)\w*\s*[:=]\s*(["'])(?!\$\{)[^"'\s]{8,}\2   # NAME = "literal"
   | ^\s*\w*(password|secret|key|token)\w*:\s*[^\s"'$({]{8,}\s*$           # YAML  NAME: value
   | ://[^/\s:@]+:[^/\s@$]+@                                                # credentials in a URL
 """)
@@ -147,7 +177,7 @@ def test_sr10_no_secrets_in_repository():
 def test_sr11_no_static_admin_key():
     r = httpx.get(f"{BASE}/api/admin/users", headers={"X-Admin-Key": "nl-adm-7f3c9e2a51b84d06"})
     assert r.status_code in (401, 403)
-    users = api("alice").get("/api/admin/users").json()
+    users = support().get("/api/admin/users").json()
     assert not [u for u in users if "password_hash" in u or "reset_code" in u]
 
 

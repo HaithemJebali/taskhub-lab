@@ -16,6 +16,8 @@ docker compose up -d --build
 ```
 
 Then open http://localhost:8000 and sign in as `carol@nordlicht.example` / `Carol#2024`.
+From tag `ch08` on, copy `.env.example` to `.env` and fill in random values first; the
+accounts then live in Keycloak, with the passwords listed in `keycloak/realm-taskhub.json`.
 `docker compose down -v` resets the lab.
 
 ## Chapter states
@@ -30,6 +32,7 @@ Each tag is the state of the lab at the end of a chapter:
 | `ch05` | plus the web attacks of Chapter 5 (`attacker/work/`) |
 | `ch06` | plus the API attacks of Chapter 6 |
 | `ch07` | plus the supply chain lab (`supplychain/`, `ci/insecure-workflow.yml`) |
+| `ch08` | TaskHub 1.1: login with Keycloak, access control (needs `.env`, see `.env.example`) |
 
 `git diff ch02 ch03` shows what a chapter changed.
 

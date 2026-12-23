@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 
 import httpx
 
@@ -27,45 +28,105 @@ def save_config(cfg):
         json.dump(cfg, f, indent=2)
 
 
+def oidc(cfg, path):
+    return f"{cfg['issuer']}/protocol/openid-connect/{path}"
+
+
+def refresh(cfg):
+    """Gets a new access token with the refresh token; returns False if the session ended."""
+    r = httpx.post(oidc(cfg, "token"), verify=False, data={
+        "grant_type": "refresh_token", "client_id": cfg["client_id"],
+        "refresh_token": cfg["refresh_token"]})
+    if r.status_code != 200:
+        return False
+    cfg["access_token"], cfg["refresh_token"] = r.json()["access_token"], r.json()["refresh_token"]
+    save_config(cfg)
+    return True
+
+
+class Client(httpx.Client):
+    """An API client that renews its access token once when the server answers 401."""
+    def __init__(self, cfg):
+        self.cfg = cfg
+        super().__init__(base_url=cfg["server"], verify=False, timeout=10)
+
+    def send(self, request, **kwargs):
+        if "access_token" in self.cfg:
+            request.headers["Authorization"] = f"Bearer {self.cfg['access_token']}"
+        response = super().send(request, **kwargs)
+        if response.status_code == 401 and "refresh_token" in self.cfg and refresh(self.cfg):
+            request.headers["Authorization"] = f"Bearer {self.cfg['access_token']}"
+            response = super().send(request, **kwargs)
+        return response
+
+
 def client(cfg):
-    headers = {"Authorization": f"Bearer {cfg['token']}"} if "token" in cfg else {}
-    return httpx.Client(base_url=cfg["server"], headers=headers, verify=False, timeout=10)
+    return Client(cfg)
+
+
+def ok(response):
+    """Returns the JSON of a successful response, or stops with the server's message."""
+    if response.status_code >= 400:
+        sys.exit(f"Error {response.status_code}: {response.json().get('detail', response.text)}")
+    return response.json()
 
 
 def cmd_login(args, cfg):
+    """Logs in with the OAuth 2.0 device authorization grant: the password never touches the CLI."""
     if args.server:
         cfg["server"] = args.server
-    password = args.password or input("Password: ")
-    r = client(cfg).post("/api/login", json={"email": args.email, "password": password})
-    r.raise_for_status()
-    cfg["token"] = r.json()["token"]
-    cfg["email"] = args.email
+    cfg.update(httpx.get(f"{cfg['server']}/api/auth-config", verify=False).json())
+    d = httpx.post(oidc(cfg, "auth/device"), verify=False,
+                   data={"client_id": cfg["client_id"], "scope": "openid email"}).json()
+    print(f"Open {d['verification_uri_complete']} in your browser and confirm the code {d['user_code']}.")
+    while True:
+        time.sleep(d.get("interval", 5))
+        r = httpx.post(oidc(cfg, "token"), verify=False, data={
+            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+            "client_id": cfg["client_id"], "device_code": d["device_code"]})
+        if r.status_code == 200:
+            break
+        if r.json().get("error") not in ("authorization_pending", "slow_down"):
+            sys.exit(f"Login failed: {r.json().get('error_description', r.text)}")
+    cfg["access_token"], cfg["refresh_token"] = r.json()["access_token"], r.json()["refresh_token"]
     save_config(cfg)
-    print(f"Logged in to {cfg['server']} as {args.email}")
+    me = ok(client(cfg).get("/api/me"))
+    print(f"Logged in to {cfg['server']} as {me['email']}")
+
+
+def cmd_logout(args, cfg):
+    client(cfg).post("/api/logout")
+    httpx.post(oidc(cfg, "revoke"), verify=False, data={
+        "client_id": cfg["client_id"], "token": cfg.get("refresh_token", ""),
+        "token_type_hint": "refresh_token"})
+    for key in ("access_token", "refresh_token"):
+        cfg.pop(key, None)
+    save_config(cfg)
+    print("Logged out")
 
 
 def cmd_projects(args, cfg):
-    for p in client(cfg).get("/api/projects").json():
+    for p in ok(client(cfg).get("/api/projects")):
         print(f"{p['id']:4}  {p['name']}")
 
 
 def cmd_tasks(args, cfg):
-    for t in client(cfg).get(f"/api/projects/{args.project}/tasks").json():
+    for t in ok(client(cfg).get(f"/api/projects/{args.project}/tasks")):
         mark = "x" if t["done"] else " "
         print(f"[{mark}] {t['id']:4}  {t['title']}  {t['due'] or ''}")
 
 
 def cmd_show(args, cfg):
     c = client(cfg)
-    t = c.get(f"/api/tasks/{args.task}").json()
+    t = ok(c.get(f"/api/tasks/{args.task}"))
     print(f"#{t['id']} {t['title']}\n{t['description']}\n")
-    for com in c.get(f"/api/tasks/{args.task}/comments").json():
+    for com in ok(c.get(f"/api/tasks/{args.task}/comments")):
         print(f"  {com['author']}: {com['body']}")
 
 
 def cmd_add(args, cfg):
-    t = client(cfg).post(f"/api/projects/{args.project}/tasks",
-                         json={"title": args.title, "due": args.due}).json()
+    t = ok(client(cfg).post(f"/api/projects/{args.project}/tasks",
+                         json={"title": args.title, "due": args.due}))
     print(f"Created task #{t['id']}")
 
 
@@ -81,7 +142,7 @@ def cmd_open(args, cfg):
 
 
 def cmd_self_update(args, cfg):
-    info = client(cfg).get("/api/client/latest").json()
+    info = ok(client(cfg).get("/api/client/latest"))
     if info["version"] == __version__:
         print(f"taskhub {__version__} is up to date")
         return
@@ -93,8 +154,8 @@ def main():
     parser = argparse.ArgumentParser(prog="taskhub")
     parser.add_argument("--version", action="version", version=f"taskhub {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("login"); p.add_argument("email"); p.add_argument("--password")
-    p.add_argument("--server"); p.set_defaults(func=cmd_login)
+    p = sub.add_parser("login"); p.add_argument("--server"); p.set_defaults(func=cmd_login)
+    sub.add_parser("logout").set_defaults(func=cmd_logout)
     sub.add_parser("projects").set_defaults(func=cmd_projects)
     p = sub.add_parser("tasks"); p.add_argument("project", type=int); p.set_defaults(func=cmd_tasks)
     p = sub.add_parser("show"); p.add_argument("task", type=int); p.set_defaults(func=cmd_show)

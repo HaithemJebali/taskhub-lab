@@ -1,0 +1,251 @@
+{
+  "realm": "taskhub",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "resetPasswordAllowed": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "maxDeltaTimeSeconds": 43200,
+  "permanentLockout": false,
+  "passwordPolicy": "length(12) and notUsername and notEmail and passwordHistory(3)",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 28800,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "eventsEnabled": true,
+  "adminEventsEnabled": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "TaskHub administrator"
+      }
+    ]
+  },
+  "users": [
+    {
+      "username": "alice@nordlicht.example",
+      "email": "alice@nordlicht.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Alice",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Alice-Admin-Lab-26",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-taskhub",
+        "admin"
+      ],
+      "requiredActions": [
+        "CONFIGURE_TOTP"
+      ]
+    },
+    {
+      "username": "bob@nordlicht.example",
+      "email": "bob@nordlicht.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Bob",
+      "lastName": "Berg",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Bob-Berg-Lab-2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-taskhub"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "carol@nordlicht.example",
+      "email": "carol@nordlicht.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Carol",
+      "lastName": "Chen",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Carol-Chen-Lab-26",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-taskhub"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "dave@acme.example",
+      "email": "dave@acme.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Dave",
+      "lastName": "Dorn",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Dave-Acme-Lab-26",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-taskhub"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "lockout-test@nordlicht.example",
+      "email": "lockout-test@nordlicht.example",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Lockout",
+      "lastName": "Test",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Lockout-Test-2026",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "default-roles-taskhub"
+      ],
+      "requiredActions": []
+    },
+    {
+      "username": "service-account-taskhub-support",
+      "enabled": true,
+      "serviceAccountClientId": "taskhub-support",
+      "realmRoles": [
+        "default-roles-taskhub",
+        "admin"
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "taskhub-web",
+      "name": "TaskHub web front end",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${TASKHUB_WEB_CLIENT_SECRET}",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": [
+        "http://localhost:8000/auth/callback"
+      ],
+      "webOrigins": [],
+      "frontchannelLogout": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8000/",
+        "backchannel.logout.url": "http://api:8000/auth/backchannel-logout",
+        "backchannel.logout.session.required": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "taskhub-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "taskhub-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "taskhub-cli",
+      "name": "TaskHub command-line client",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "true",
+        "backchannel.logout.url": "http://api:8000/auth/backchannel-logout",
+        "backchannel.logout.session.required": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "taskhub-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "taskhub-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "taskhub-support",
+      "name": "Support team scripts",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "${TASKHUB_SUPPORT_CLIENT_SECRET}",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "protocolMappers": [
+        {
+          "name": "taskhub-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "taskhub-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "taskhub-tests",
+      "name": "LAB ONLY: acceptance tests (password grant)",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "attributes": {
+        "backchannel.logout.url": "http://api:8000/auth/backchannel-logout",
+        "backchannel.logout.session.required": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "taskhub-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "taskhub-api",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    }
+  ]
+}

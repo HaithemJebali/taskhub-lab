@@ -1,16 +1,26 @@
--- TaskHub 1.0 database schema
+-- TaskHub 1.1 database schema
 CREATE TABLE users (
-    id            SERIAL PRIMARY KEY,
-    email         TEXT UNIQUE NOT NULL,
-    name          TEXT NOT NULL,
-    password_hash TEXT NOT NULL,
-    is_admin      BOOLEAN NOT NULL DEFAULT false,
-    reset_code    TEXT
+    id    SERIAL PRIMARY KEY,
+    sub   TEXT UNIQUE,                  -- subject of the user at the identity provider
+    email TEXT UNIQUE NOT NULL,
+    name  TEXT NOT NULL
 );
-CREATE TABLE sessions (
-    token      TEXT PRIMARY KEY,
+CREATE TABLE web_sessions (
+    token_hash TEXT PRIMARY KEY,        -- SHA-256 of the cookie value, never the value itself
     user_id    INTEGER NOT NULL REFERENCES users(id),
+    sid        TEXT NOT NULL,           -- session at the identity provider
+    roles      TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE login_requests (
+    state      TEXT PRIMARY KEY,
+    verifier   TEXT NOT NULL,           -- PKCE code verifier
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE revoked_sessions (
+    sid        TEXT PRIMARY KEY,
+    revoked_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE projects (
     id       SERIAL PRIMARY KEY,

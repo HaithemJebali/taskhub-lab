@@ -1,8 +1,4 @@
 {% extends "base.html" %}{% block content %}
 <h3>Sign in</h3>
-{% if error %}<p style="color:#b00">{{ error }}</p>{% endif %}
-<form method="post" action="/login">
-<p><input name="email" placeholder="E-mail"></p>
-<p><input name="password" type="password" placeholder="Password"></p>
-<p><button>Sign in</button></p></form>
+<p><a href="/login">Sign in with your Nordlicht account</a></p>
 {% endblock %}

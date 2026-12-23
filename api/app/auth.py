@@ -1,57 +1,143 @@
-"""Login, sessions and password reset."""
+"""Authentication: tokens from Keycloak for the API, server-side sessions for the web."""
+import base64
 import hashlib
 import secrets
-import time
+import urllib.parse
 
+import httpx
+import jwt
 from fastapi import Depends, HTTPException, Request
 
-from . import db
+from . import config, db
+
+_jwks = jwt.PyJWKClient(f"{config.OIDC_INTERNAL_URL}/protocol/openid-connect/certs")
+SESSION_COOKIE = "__Host-session"
 
 
-def hash_password(password: str) -> str:
-    return hashlib.md5(password.encode()).hexdigest()
+# ---------------------------------------------------------------- tokens (API, CLI)
+def verify_token(token: str) -> dict:
+    """Checks signature, issuer, audience and expiry of an access token from Keycloak."""
+    try:
+        key = _jwks.get_signing_key_from_jwt(token).key
+        claims = jwt.decode(token, key, algorithms=["RS256"], issuer=config.OIDC_ISSUER,
+                            audience=config.OIDC_AUDIENCE,
+                            options={"require": ["exp", "iat", "sub"]})
+    except jwt.PyJWTError:
+        raise HTTPException(401, "invalid token")
+    sid = claims.get("sid")              # service accounts have no user session
+    if sid and db.query_one("SELECT 1 FROM revoked_sessions WHERE sid = %s", (sid,)):
+        raise HTTPException(401, "session ended")
+    return claims
 
 
-def login(email: str, password: str):
-    user = db.query_one("SELECT * FROM users WHERE email = %s", (email,))
-    if not user or user["password_hash"] != hash_password(password):
-        return None
-    token = secrets.token_hex(16)
-    db.execute("INSERT INTO sessions (token, user_id) VALUES (%s, %s)", (token, user["id"]))
+def user_from_claims(claims: dict) -> dict:
+    """Finds the local user for a Keycloak subject; links it by e-mail on first login."""
+    user = db.query_one("SELECT * FROM users WHERE sub = %s", (claims["sub"],))
+    if not user and claims.get("email_verified"):
+        user = db.query_one("UPDATE users SET sub = %s WHERE email = %s AND sub IS NULL RETURNING *",
+                            (claims["sub"], claims["email"]))
+    if not user:
+        raise HTTPException(403, "no TaskHub account")
+    if "sid" not in claims:
+        raise HTTPException(403, "user session required")
+    roles = claims.get("realm_access", {}).get("roles", [])
+    return {**user, "roles": roles, "sid": claims["sid"]}
+
+
+def bearer_claims(request: Request) -> dict:
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
+        raise HTTPException(401, "not logged in")
+    return verify_token(header[7:])
+
+
+def api_user(claims: dict = Depends(bearer_claims)) -> dict:
+    return user_from_claims(claims)
+
+
+def require_role(role: str):
+    def check(claims: dict = Depends(bearer_claims)) -> dict:
+        if role not in claims.get("realm_access", {}).get("roles", []):
+            raise HTTPException(403, "forbidden")
+        return claims
+    return check
+
+
+# ---------------------------------------------------------------- web sessions
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def web_user(request: Request) -> dict:
+    """The user of a web page: from the session cookie, or from a bearer token."""
+    if request.headers.get("Authorization", "").startswith("Bearer "):
+        return user_from_claims(bearer_claims(request))
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        raise HTTPException(401, "not logged in")
+    row = db.query_one("""
+        UPDATE web_sessions SET last_seen = now() WHERE token_hash = %s
+          AND last_seen > now() - make_interval(mins => %s)
+          AND created_at > now() - make_interval(hours => %s)
+          AND sid NOT IN (SELECT sid FROM revoked_sessions)
+        RETURNING user_id, sid, roles""",
+        (_hash(token), config.SESSION_IDLE_MINUTES, config.SESSION_MAX_HOURS))
+    if not row:
+        raise HTTPException(401, "session expired")
+    user = db.query_one("SELECT * FROM users WHERE id = %s", (row["user_id"],))
+    return {**user, "roles": row["roles"].split(), "sid": row["sid"]}
+
+
+def login_url() -> str:
+    """Starts the authorization code flow with PKCE."""
+    state, verifier = secrets.token_urlsafe(32), secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    db.execute("DELETE FROM login_requests WHERE created_at < now() - interval '10 minutes'")
+    db.execute("INSERT INTO login_requests (state, verifier) VALUES (%s, %s)", (state, verifier))
+    params = {"client_id": config.OIDC_CLIENT_ID, "response_type": "code", "scope": "openid email profile",
+              "redirect_uri": f"{config.PUBLIC_URL}/auth/callback", "state": state,
+              "code_challenge": challenge, "code_challenge_method": "S256"}
+    return f"{config.OIDC_ISSUER}/protocol/openid-connect/auth?{urllib.parse.urlencode(params)}"
+
+
+def finish_login(code: str, state: str) -> str:
+    """Exchanges the code for tokens and creates a web session; returns the cookie value."""
+    req = db.query_one("DELETE FROM login_requests WHERE state = %s RETURNING verifier", (state,))
+    if not req:
+        raise HTTPException(400, "unknown or expired login")
+    r = httpx.post(f"{config.OIDC_INTERNAL_URL}/protocol/openid-connect/token", data={
+        "grant_type": "authorization_code", "code": code, "code_verifier": req["verifier"],
+        "redirect_uri": f"{config.PUBLIC_URL}/auth/callback"},
+        auth=(config.OIDC_CLIENT_ID, config.OIDC_CLIENT_SECRET), timeout=10)
+    if r.status_code != 200:
+        raise HTTPException(400, "login failed")
+    claims = verify_token(r.json()["access_token"])
+    user = user_from_claims(claims)
+    token = secrets.token_urlsafe(32)
+    db.execute("INSERT INTO web_sessions (token_hash, user_id, sid, roles) VALUES (%s, %s, %s, %s)",
+               (_hash(token), user["id"], claims["sid"], " ".join(user["roles"])))
     return token
 
 
-def current_user(request: Request):
-    token = request.cookies.get("session")
-    header = request.headers.get("Authorization", "")
-    if header.startswith("Bearer "):
-        token = header[7:]
-    if not token:
-        raise HTTPException(401, "not logged in")
-    user = db.query_one(
-        "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = %s",
-        (token,))
-    if not user:
-        raise HTTPException(401, "invalid session")
-    return user
+def end_session(sid: str):
+    """Ends a Keycloak session in TaskHub: its tokens and web sessions stop working."""
+    db.execute("INSERT INTO revoked_sessions (sid) VALUES (%s) ON CONFLICT DO NOTHING", (sid,))
+    db.execute("DELETE FROM web_sessions WHERE sid = %s", (sid,))
 
 
-def request_reset(email: str):
-    user = db.query_one("SELECT id FROM users WHERE email = %s", (email,))
-    if not user:
-        return
-    code = f"{int(time.time()) % 1000000:06d}"
-    db.execute("UPDATE users SET reset_code = %s WHERE id = %s", (code, user["id"]))
-    print(f"MAIL to {email}: your TaskHub reset code is {code}", flush=True)
+def backchannel_logout(logout_token: str):
+    """Keycloak tells TaskHub that a session ended (logout, password change, admin action)."""
+    try:
+        key = _jwks.get_signing_key_from_jwt(logout_token).key
+        claims = jwt.decode(logout_token, key, algorithms=["RS256"], issuer=config.OIDC_ISSUER,
+                            options={"verify_aud": False, "require": ["iat", "sid", "events"]})
+    except jwt.PyJWTError:
+        raise HTTPException(400, "invalid logout token")
+    if "http://schemas.openid.net/event/backchannel-logout" not in claims["events"]:
+        raise HTTPException(400, "invalid logout token")
+    end_session(claims["sid"])
 
 
-def confirm_reset(email: str, code: str, new_password: str) -> bool:
-    user = db.query_one("SELECT id, reset_code FROM users WHERE email = %s", (email,))
-    if not user or not user["reset_code"] or user["reset_code"] != code:
-        return False
-    db.execute("UPDATE users SET password_hash = %s, reset_code = NULL WHERE id = %s",
-               (hash_password(new_password), user["id"]))
-    return True
-
-
-CurrentUser = Depends(current_user)
+ApiUser = Depends(api_user)
+WebUser = Depends(web_user)
+Admin = Depends(require_role("admin"))

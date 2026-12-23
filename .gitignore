@@ -9,3 +9,4 @@ attacker/work/*
 !attacker/work/typosquat/
 supplychain/public/
 dist/
+.env

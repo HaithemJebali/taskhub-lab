@@ -6,6 +6,6 @@ a{color:#0b5cad} .done{color:#888;text-decoration:line-through}
 .comment{border-left:3px solid #ddd;padding:.2rem .8rem;margin:.6rem 0}
 header{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;margin-bottom:1rem}
 </style></head><body>
-<header><h2>TaskHub</h2>{% if user %}<p>{{ user.name }}</p>{% endif %}</header>
+<header><h2>TaskHub</h2>{% if user %}<form method="post" action="/logout"><p>{{ user.name }} <button>Sign out</button></p></form>{% endif %}</header>
 {% block content %}{% endblock %}
 </body></html>
