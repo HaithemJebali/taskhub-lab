@@ -1,4 +1,7 @@
 # TaskHub - local lab
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "5"}       # a flood of log lines cannot fill the disk
 services:
   db:
     image: postgres:16
@@ -18,6 +21,7 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set it in .env}
       KC_HTTP_HOST: 0.0.0.0
+      KC_LOG_LEVEL: INFO,org.keycloak.events:DEBUG     # log successful logins too, not only errors
       KC_HOSTNAME: http://localhost:8080
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       TASKHUB_WEB_CLIENT_SECRET: ${TASKHUB_WEB_CLIENT_SECRET:?set it in .env}
@@ -29,6 +33,7 @@ services:
     ports:
       - "8080:8080"
     networks: [frontend]
+    logging: *logging
   api:
     build: ./api
     depends_on: [db, keycloak]
@@ -56,6 +61,7 @@ services:
       resources:
         limits: {cpus: "1.0", memory: 512M, pids: 200}
     networks: [frontend, backend]
+    logging: *logging
   attacker:
     build: ./attacker
     volumes:

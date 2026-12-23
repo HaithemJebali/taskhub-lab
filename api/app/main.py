@@ -1,4 +1,4 @@
-"""TaskHub 1.5 - REST API and web front end."""
+"""TaskHub 1.6 - REST API and web front end."""
 import datetime
 import logging
 import os
@@ -8,6 +8,8 @@ import time
 from collections import defaultdict, deque
 
 from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -15,11 +17,11 @@ from markupsafe import Markup, escape
 from psycopg import sql
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import access, auth, config, db
+from . import access, audit, auth, config, db
 from .auth import Admin, ApiUser, WebUser
 
 HERE = os.path.dirname(__file__)
-app = FastAPI(title="TaskHub", version="1.5.0", debug=config.DEBUG)
+app = FastAPI(title="TaskHub", version="1.6.0", debug=config.DEBUG)
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"), auto_reload=False)
 log = logging.getLogger("taskhub")
@@ -32,6 +34,12 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }
+
+
+@app.middleware("http")
+async def bind_request(request: Request, call_next):
+    audit.current_request.set(request)          # lets audit events name the request
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -60,10 +68,21 @@ async def rate_limit(request: Request, call_next):
     while hits and hits[0] < now - window:
         hits.popleft()
     if len(hits) >= limit:
+        if len(hits) == limit:                         # log the first refusal, not every one
+            audit.event("rate_limited", outcome="failure", client_kind="token" if auth_header else "ip")
+            hits.append(now)
         return JSONResponse({"detail": "too many requests"}, status_code=429,
                             headers={"Retry-After": str(window)})
     hits.append(now)
     return await call_next(request)
+
+
+@app.exception_handler(RequestValidationError)
+async def input_rejected(request: Request, exc: RequestValidationError):
+    """Invalid input is logged - unexpected fields often mean somebody is probing."""
+    audit.event("input_rejected", outcome="failure",
+                errors=[{"loc": e.get("loc"), "type": e.get("type")} for e in exc.errors()][:10])
+    return await request_validation_exception_handler(request, exc)
 
 
 @app.exception_handler(Exception)
@@ -149,6 +168,7 @@ def api_update_me(body: ProfileUpdate, user=ApiUser):
 @app.post("/api/logout", status_code=204)
 def api_logout(user=ApiUser):
     auth.end_session(user["sid"])
+    audit.event("logout", user=user, channel="api")
 
 
 # ---------------------------------------------------------------- API: projects and tasks
@@ -187,6 +207,7 @@ def api_update_task(task_id: int, body: TaskUpdate, user=ApiUser):
     for field, value in changes.items():          # field names come from the model, not the client
         db.execute(sql.SQL("UPDATE tasks SET {} = %s WHERE id = %s").format(sql.Identifier(field)),
                    (value, task_id))
+    audit.event("task_changed", user=user, task_id=task_id, fields=sorted(changes))
     return access.task(user, task_id)
 
 
@@ -229,11 +250,15 @@ async def api_upload(task_id: int, file: UploadFile, user=ApiUser):
             if size > config.MAX_UPLOAD_BYTES:
                 f.close()
                 os.remove(path)
+                audit.event("upload_rejected", user=user, outcome="failure", task_id=task_id,
+                            reason="too large")
                 raise HTTPException(413, "file too large")
             f.write(chunk)
     name = os.path.basename((file.filename or "file").replace("\\", "/"))[:200] or "file"
-    return db.execute("""INSERT INTO attachments (task_id, filename, stored_as) VALUES (%s, %s, %s)
-                         RETURNING id, task_id, filename""", (task_id, name, stored_as))
+    att = db.execute("""INSERT INTO attachments (task_id, filename, stored_as) VALUES (%s, %s, %s)
+                        RETURNING id, task_id, filename""", (task_id, name, stored_as))
+    audit.event("attachment_added", user=user, task_id=task_id, attachment_id=att["id"], size=size)
+    return att
 
 
 @app.get("/api/attachments/{attachment_id}")
@@ -246,6 +271,7 @@ def api_download(attachment_id: int, user=ApiUser):
 # ---------------------------------------------------------------- API: admin and client
 @app.get("/api/admin/users", response_model=list[AdminUser])
 def api_admin_users(claims=Admin):
+    audit.event("admin_list_users", user={"azp": claims.get("azp"), "email": claims.get("email")})
     return db.query("SELECT id, email, name FROM users ORDER BY id")
 
 

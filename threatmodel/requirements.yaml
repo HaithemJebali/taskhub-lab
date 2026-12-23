@@ -109,7 +109,7 @@
   threats: [T21]
   asvs: [16.2.1, 16.3.1, 16.3.2]
   cra: "I.I.2(l) recording and monitoring"
-  test: test_sr18_failed_login_is_logged
+  test: test_sr18_security_events_are_logged
 - id: SR-19
   text: Request rates and upload sizes are limited.
   threats: [T22]

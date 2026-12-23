@@ -257,12 +257,19 @@ def test_sr15_release_is_signed():
 
 
 # ---------------------------------------------------------------- logging, availability, runtime
-def test_sr18_failed_login_is_logged():
-    api().post("/api/login", json={"email": "sr18@nordlicht.example", "password": "wrong"})
+def test_sr18_security_events_are_logged():
+    token("lockout-test@nordlicht.example", "wrong-password-sr18")        # failed login at Keycloak
+    api("bob").get(f"/api/tasks/{ACME_TASK}")                             # failed authorization
     time.sleep(1)
-    events = [line for line in compose("logs", "--since", "30s", "api").splitlines()
-              if "login_failed" in line and "sr18@nordlicht.example" in line]
-    assert events
+    keycloak = compose("logs", "--since", "30s", "--no-log-prefix", "keycloak")
+    assert re.search(r'type="LOGIN_ERROR".*username="lockout-test@nordlicht.example"', keycloak)
+    events = [json.loads(line) for line in
+              compose("logs", "--since", "30s", "--no-log-prefix", "api").splitlines()
+              if line.startswith('{"time"')]
+    denied = [e for e in events if e["event"] == "access_denied"
+              and e.get("user") == "bob@nordlicht.example" and e.get("object_id") == ACME_TASK]
+    assert denied, "failed authorization was not logged"
+    assert denied[-1]["time"].endswith("+00:00") and denied[-1]["ip"] and denied[-1]["path"]
 
 
 def test_sr19_upload_size_is_limited():

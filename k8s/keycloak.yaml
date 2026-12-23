@@ -19,6 +19,7 @@ spec:
           args: ["start-dev", "--import-realm"]
           env:
             - {name: KC_HTTP_HOST, value: 0.0.0.0}
+            - {name: KC_LOG_LEVEL, value: "INFO,org.keycloak.events:DEBUG"}
             - {name: KC_HOSTNAME, value: "http://localhost:8080"}
             - {name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC, value: "true"}
             - {name: KC_TRUSTSTORE_PATHS, value: /opt/keycloak/conf/tls/ca.crt}

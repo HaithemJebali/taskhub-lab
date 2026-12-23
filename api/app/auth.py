@@ -8,7 +8,7 @@ import httpx
 import jwt
 from fastapi import Depends, HTTPException, Request
 
-from . import config, db
+from . import audit, config, db
 
 _jwks = jwt.PyJWKClient(f"{config.OIDC_INTERNAL_URL}/protocol/openid-connect/certs",
                         lifespan=300)       # keys are re-read at least every 5 minutes
@@ -50,7 +50,11 @@ def bearer_claims(request: Request) -> dict:
     header = request.headers.get("Authorization", "")
     if not header.startswith("Bearer "):
         raise HTTPException(401, "not logged in")
-    return verify_token(header[7:])
+    try:
+        return verify_token(header[7:])
+    except HTTPException as e:
+        audit.event("authn_failed", outcome="failure", reason=e.detail)
+        raise
 
 
 def api_user(claims: dict = Depends(bearer_claims)) -> dict:
@@ -60,6 +64,8 @@ def api_user(claims: dict = Depends(bearer_claims)) -> dict:
 def require_role(role: str):
     def check(claims: dict = Depends(bearer_claims)) -> dict:
         if role not in claims.get("realm_access", {}).get("roles", []):
+            audit.event("access_denied", user={"azp": claims.get("azp")}, outcome="failure",
+                        object="function", required_role=role)
             raise HTTPException(403, "forbidden")
         return claims
     return check
@@ -85,6 +91,7 @@ def web_user(request: Request) -> dict:
         RETURNING user_id, sid, roles, csrf""",
         (_hash(token), config.SESSION_IDLE_MINUTES, config.SESSION_MAX_HOURS))
     if not row:
+        audit.event("authn_failed", outcome="failure", reason="web session invalid or expired")
         raise HTTPException(401, "session expired")
     user = db.query_one("SELECT * FROM users WHERE id = %s", (row["user_id"],))
     return {**user, "roles": row["roles"].split(), "sid": row["sid"], "csrf": row["csrf"]}
@@ -120,12 +127,14 @@ def finish_login(code: str, state: str) -> str:
                   VALUES (%s, %s, %s, %s, %s)""",
                (_hash(token), user["id"], claims["sid"], " ".join(user["roles"]),
                 secrets.token_urlsafe(32)))
+    audit.event("login", user=user, channel="web")
     return token
 
 
 def check_csrf(user: dict, submitted: str | None):
     """Forms of a cookie session must send the session's CSRF token; bearer requests cannot be forged."""
     if "csrf" in user and not secrets.compare_digest(submitted or "", user["csrf"]):
+        audit.event("csrf_rejected", user=user, outcome="failure")
         raise HTTPException(403, "invalid CSRF token")
 
 
@@ -146,6 +155,7 @@ def backchannel_logout(logout_token: str):
     if "http://schemas.openid.net/event/backchannel-logout" not in claims["events"]:
         raise HTTPException(400, "invalid logout token")
     end_session(claims["sid"])
+    audit.event("session_ended_by_idp", subject=claims.get("sub"))
 
 
 ApiUser = Depends(api_user)
