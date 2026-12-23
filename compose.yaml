@@ -1,0 +1,28 @@
+# TaskHub 1.0 - local lab
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: taskhub
+      POSTGRES_PASSWORD: Tk-db-2024-prod
+      POSTGRES_DB: taskhub
+    volumes:
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ./db/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - dbdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+  api:
+    build: ./api
+    depends_on: [db]
+    ports:
+      - "8000:8000"
+    volumes:
+      - uploads:/data/uploads
+  attacker:
+    build: ./attacker
+    volumes:
+      - ./attacker/work:/work
+volumes:
+  dbdata:
+  uploads:

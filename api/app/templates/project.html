@@ -1,0 +1,5 @@
+{% extends "base.html" %}{% block content %}
+<h3>{{ project.name }}</h3>
+<ul>{% for t in tasks %}<li class="{{ 'done' if t.done }}"><a href="/tasks/{{ t.id }}">{{ t.title }}</a>
+{% if t.due %}– due {{ t.due }}{% endif %}</li>{% endfor %}</ul>
+{% endblock %}

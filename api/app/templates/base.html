@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TaskHub</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;color:#1f2328}
+a{color:#0b5cad} .done{color:#888;text-decoration:line-through}
+.comment{border-left:3px solid #ddd;padding:.2rem .8rem;margin:.6rem 0}
+header{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;margin-bottom:1rem}
+</style></head><body>
+<header><h2>TaskHub</h2>{% if user %}<p>{{ user.name }}</p>{% endif %}</header>
+{% block content %}{% endblock %}
+</body></html>
