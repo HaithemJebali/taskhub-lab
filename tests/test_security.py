@@ -5,6 +5,7 @@ Run against the lab started with "docker compose up -d":
 """
 import ast
 import html
+import json
 import os
 import pathlib
 import re
@@ -15,13 +16,14 @@ import time
 import httpx
 import pytest
 
-BASE = os.environ.get("TASKHUB_URL", "http://localhost:8000")
+BASE = os.environ.get("TASKHUB_URL", "https://localhost:8000")
 IDP = os.environ.get("TASKHUB_IDP", "http://localhost:8080/realms/taskhub")
 TOKEN_URL = f"{IDP}/protocol/openid-connect/token"
 REPO = pathlib.Path(__file__).resolve().parent.parent
 CLI_SOURCE = REPO / "cli" / "taskhub_cli" / "main.py"
 ENV = dict(line.split("=", 1) for line in (REPO / ".env").read_text().split()
            if "=" in line) if (REPO / ".env").exists() else {}
+CA = os.environ.get("TASKHUB_CA", str(REPO / ".secrets" / "tls" / "ca.crt"))   # the lab CA
 
 USERS = {                                      # lab accounts in keycloak/realm-taskhub.json
     "alice": ("alice@nordlicht.example", "Alice-Admin-Lab-26"),
@@ -41,7 +43,7 @@ def token(email, password):
 
 def api(user=None):
     """An HTTP client for the API, logged in as the given demo user."""
-    c = httpx.Client(base_url=BASE, timeout=10)
+    c = httpx.Client(base_url=BASE, timeout=10, verify=CA)
     if user:
         r = token(*USERS[user])
         r.raise_for_status()
@@ -54,13 +56,13 @@ def support():
     r = httpx.post(TOKEN_URL, data={"grant_type": "client_credentials"},
                    auth=("taskhub-support", ENV.get("TASKHUB_SUPPORT_CLIENT_SECRET", "")))
     r.raise_for_status()
-    return httpx.Client(base_url=BASE, timeout=10,
+    return httpx.Client(base_url=BASE, timeout=10, verify=CA,
                         headers={"Authorization": f"Bearer {r.json()['access_token']}"})
 
 
 def web_login(user):
     """Logs in to the web front end like a browser does; returns the callback response."""
-    c = httpx.Client(timeout=10)
+    c = httpx.Client(timeout=10, verify=CA)
     to_idp = c.get(f"{BASE}/login").headers["location"]
     form = c.get(to_idp).text
     action = html.unescape(re.search(r'action="([^"]+)"', form).group(1))
@@ -122,7 +124,7 @@ def test_sr05_session_cookie_attributes():
     # a form post without the session's CSRF token must be refused
     session = {"Cookie": set_cookie.split(";")[0]}
     forged = httpx.post(f"{BASE}/tasks/{NORDLICHT_TASK}/comments", headers=session,
-                        data={"body": "forged by another site"})
+                        data={"body": "forged by another site"}, verify=CA)
     assert forged.status_code == 403
 
 
@@ -152,10 +154,21 @@ def test_sr08_logout_ends_session():
     assert bob.get("/api/me").status_code == 401
 
 
-def test_sr09_passwords_not_stored_as_md5():
-    hashes = sql("SELECT password_hash FROM users")
-    assert hashes
-    assert not [h for h in hashes if re.fullmatch(r"[0-9a-f]{32}", h)]
+def test_sr09_passwords_stored_with_argon2():
+    # TaskHub itself stores no passwords ...
+    columns = sql("SELECT column_name FROM information_schema.columns WHERE table_name = 'users'")
+    assert not [c for c in columns if "password" in c]
+    # ... and Keycloak stores every password with Argon2
+    admin = httpx.post(IDP.replace("/realms/taskhub", "/realms/master") + "/protocol/openid-connect/token",
+                       data={"grant_type": "password", "client_id": "admin-cli", "username": "admin",
+                             "password": ENV.get("KEYCLOAK_ADMIN_PASSWORD", "")}).json()["access_token"]
+    kc = httpx.Client(base_url=IDP.replace("/realms/", "/admin/realms/"),
+                      headers={"Authorization": f"Bearer {admin}"})
+    algorithms = {json.loads(cred["credentialData"])["algorithm"]
+                  for user in kc.get("/users", params={"max": 1000}).json()
+                  for cred in kc.get(f"/users/{user['id']}/credentials").json()
+                  if cred["type"] == "password"}
+    assert algorithms == {"argon2"}
 
 
 # ---------------------------------------------------------------- secrets and admin access
@@ -171,8 +184,8 @@ def test_sr10_no_secrets_in_repository():
                            text=True).stdout.split()
     hits = []
     for name in files:
-        if name.startswith(("tests/", "db/seed.sql")) or name.endswith(".md"):
-            continue          # demo users and documentation, not product secrets
+        if name.startswith(("tests/", "attacker/", "db/seed.sql")) or name.endswith(".md"):
+            continue          # lab tools, demo users and documentation, not the product
         for no, line in enumerate((REPO / name).read_text(errors="ignore").splitlines(), 1):
             if SECRET.search(line):
                 hits.append(f"{name}:{no}")
@@ -180,7 +193,8 @@ def test_sr10_no_secrets_in_repository():
 
 
 def test_sr11_no_static_admin_key():
-    r = httpx.get(f"{BASE}/api/admin/users", headers={"X-Admin-Key": "nl-adm-7f3c9e2a51b84d06"})
+    r = httpx.get(f"{BASE}/api/admin/users", headers={"X-Admin-Key": "nl-adm-7f3c9e2a51b84d06"},
+                  verify=CA)
     assert r.status_code in (401, 403)
     users = support().get("/api/admin/users").json()
     assert not [u for u in users if "password_hash" in u or "reset_code" in u]

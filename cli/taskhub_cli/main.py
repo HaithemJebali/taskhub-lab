@@ -25,9 +25,17 @@ def load_config():
 
 
 def save_config(cfg):
-    os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
-    with open(CONFIG, "w") as f:
+    """Writes the configuration - it holds tokens - readable only by the user."""
+    os.makedirs(os.path.dirname(CONFIG), mode=0o700, exist_ok=True)
+    fd = os.open(CONFIG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)                              # also for files written by older versions
+    with os.fdopen(fd, "w") as f:
         json.dump(cfg, f, indent=2)
+
+
+def tls(cfg):
+    """Certificate check: the system's trusted CAs, or the CA file of a private installation."""
+    return cfg.get("ca_file") or True
 
 
 def oidc(cfg, path):
@@ -36,7 +44,7 @@ def oidc(cfg, path):
 
 def refresh(cfg):
     """Gets a new access token with the refresh token; returns False if the session ended."""
-    r = httpx.post(oidc(cfg, "token"), verify=False, data={
+    r = httpx.post(oidc(cfg, "token"), verify=tls(cfg), data={
         "grant_type": "refresh_token", "client_id": cfg["client_id"],
         "refresh_token": cfg["refresh_token"]})
     if r.status_code != 200:
@@ -50,7 +58,7 @@ class Client(httpx.Client):
     """An API client that renews its access token once when the server answers 401."""
     def __init__(self, cfg):
         self.cfg = cfg
-        super().__init__(base_url=cfg["server"], verify=False, timeout=10)
+        super().__init__(base_url=cfg["server"], verify=tls(cfg), timeout=10)
 
     def send(self, request, **kwargs):
         if "access_token" in self.cfg:
@@ -77,13 +85,17 @@ def cmd_login(args, cfg):
     """Logs in with the OAuth 2.0 device authorization grant: the password never touches the CLI."""
     if args.server:
         cfg["server"] = args.server
-    cfg.update(httpx.get(f"{cfg['server']}/api/auth-config", verify=False).json())
-    d = httpx.post(oidc(cfg, "auth/device"), verify=False,
+    if args.ca_file:
+        cfg["ca_file"] = os.path.abspath(args.ca_file)
+    if not cfg["server"].startswith("https://"):
+        sys.exit("The server address must start with https://")
+    cfg.update(httpx.get(f"{cfg['server']}/api/auth-config", verify=tls(cfg)).json())
+    d = httpx.post(oidc(cfg, "auth/device"), verify=tls(cfg),
                    data={"client_id": cfg["client_id"], "scope": "openid email"}).json()
     print(f"Open {d['verification_uri_complete']} in your browser and confirm the code {d['user_code']}.")
     while True:
         time.sleep(d.get("interval", 5))
-        r = httpx.post(oidc(cfg, "token"), verify=False, data={
+        r = httpx.post(oidc(cfg, "token"), verify=tls(cfg), data={
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
             "client_id": cfg["client_id"], "device_code": d["device_code"]})
         if r.status_code == 200:
@@ -98,7 +110,7 @@ def cmd_login(args, cfg):
 
 def cmd_logout(args, cfg):
     client(cfg).post("/api/logout")
-    httpx.post(oidc(cfg, "revoke"), verify=False, data={
+    httpx.post(oidc(cfg, "revoke"), verify=tls(cfg), data={
         "client_id": cfg["client_id"], "token": cfg.get("refresh_token", ""),
         "token_type_hint": "refresh_token"})
     for key in ("access_token", "refresh_token"):
@@ -158,7 +170,9 @@ def main():
     parser = argparse.ArgumentParser(prog="taskhub")
     parser.add_argument("--version", action="version", version=f"taskhub {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
-    p = sub.add_parser("login"); p.add_argument("--server"); p.set_defaults(func=cmd_login)
+    p = sub.add_parser("login"); p.add_argument("--server")
+    p.add_argument("--ca-file", help="CA certificate of a private installation")
+    p.set_defaults(func=cmd_login)
     sub.add_parser("logout").set_defaults(func=cmd_logout)
     sub.add_parser("projects").set_defaults(func=cmd_projects)
     p = sub.add_parser("tasks"); p.add_argument("project", type=int); p.set_defaults(func=cmd_tasks)

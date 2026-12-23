@@ -54,7 +54,7 @@
   threats: [T09]
   asvs: [11.4.2]
   cra: "I.I.2(e) confidentiality"
-  test: test_sr09_passwords_not_stored_as_md5
+  test: test_sr09_passwords_stored_with_argon2
 - id: SR-10
   text: The repository contains no secrets; the service gets them from a secrets store at runtime.
   threats: [T10]

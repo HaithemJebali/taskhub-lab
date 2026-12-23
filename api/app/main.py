@@ -1,4 +1,4 @@
-"""TaskHub 1.2 - REST API and web front end."""
+"""TaskHub 1.3 - REST API and web front end."""
 import datetime
 import logging
 import os
@@ -17,7 +17,7 @@ from . import access, auth, config, db
 from .auth import Admin, ApiUser, WebUser
 
 HERE = os.path.dirname(__file__)
-app = FastAPI(title="TaskHub", version="1.2.0", debug=config.DEBUG)
+app = FastAPI(title="TaskHub", version="1.3.0", debug=config.DEBUG)
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(HERE, "templates"), auto_reload=False)
 log = logging.getLogger("taskhub")
@@ -26,6 +26,7 @@ SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
                                f"form-action 'self' {config.OIDC_ISSUER.split('/realms')[0]}; "
                                "frame-ancestors 'none'; base-uri 'none'",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
 }

@@ -1,7 +1,7 @@
 """Checks who can read what: every user against every project and task (GET only)."""
 import httpx
 
-API = "http://api:8000"
+API = "https://api:8000"
 TOKEN_URL = "http://keycloak:8080/realms/taskhub/protocol/openid-connect/token"
 USERS = {"bob": ("bob@nordlicht.example", "Bob-Berg-Lab-2026"),       # TaskHub 1.1 lab accounts
          "carol": ("carol@nordlicht.example", "Carol-Chen-Lab-26"),
@@ -26,7 +26,7 @@ for url, pid in checks:
     row = f"{url:28}"
     for user, token in tokens.items():
         status = httpx.get(API + url, headers={"Authorization": f"Bearer {token}"},
-                           cookies={"session": token}).status_code
+                           verify=False).status_code            # the attacker does not care
         allowed = pid in MEMBER_OF[user]
         bad, denied = status == 200 and not allowed, status != 200 and allowed
         violations += bad

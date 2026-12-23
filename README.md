@@ -34,6 +34,7 @@ Each tag is the state of the lab at the end of a chapter:
 | `ch07` | plus the supply chain lab (`supplychain/`, `ci/insecure-workflow.yml`) |
 | `ch08` | TaskHub 1.1: login with Keycloak, access control (needs `.env`, see `.env.example`) |
 | `ch09` | TaskHub 1.2: injection, XSS, CSRF, uploads, error handling fixed |
+| `ch10` | TaskHub 1.3: TLS, secrets with SOPS, Argon2, key rotation (run `scripts/lab-ca.sh` first) |
 
 `git diff ch02 ch03` shows what a chapter changed.
 

@@ -4,7 +4,7 @@ services:
     image: postgres:16
     environment:
       POSTGRES_USER: taskhub
-      POSTGRES_PASSWORD: Tk-db-2024-prod
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
       POSTGRES_DB: taskhub
     volumes:
       - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
@@ -23,22 +23,30 @@ services:
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       TASKHUB_WEB_CLIENT_SECRET: ${TASKHUB_WEB_CLIENT_SECRET:?set it in .env}
       TASKHUB_SUPPORT_CLIENT_SECRET: ${TASKHUB_SUPPORT_CLIENT_SECRET:?set it in .env}
+      KC_TRUSTSTORE_PATHS: /opt/keycloak/conf/lab-ca.crt      # to reach TaskHub's back-channel URL
     volumes:
       - ./keycloak/realm-taskhub.json:/opt/keycloak/data/import/realm-taskhub.json:ro
+      - ./.secrets/tls/ca.crt:/opt/keycloak/conf/lab-ca.crt:ro
     ports:
       - "8080:8080"
   api:
     build: ./api
     depends_on: [db, keycloak]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--ssl-certfile", "/run/tls/server.crt", "--ssl-keyfile", "/run/tls/server.key",
+              "--ssl-ciphers", "ECDHE+AESGCM:ECDHE+CHACHA20"]     # uvicorn's default allows CBC and SHA-1
     environment:
+      DATABASE_URL: postgresql://taskhub:${POSTGRES_PASSWORD:?set it in .env}@db:5432/taskhub
       OIDC_ISSUER: http://localhost:8080/realms/taskhub
       OIDC_INTERNAL_URL: http://keycloak:8080/realms/taskhub
       OIDC_CLIENT_SECRET: ${TASKHUB_WEB_CLIENT_SECRET:?set it in .env}
-      PUBLIC_URL: http://localhost:8000
+      PUBLIC_URL: https://localhost:8000
     ports:
       - "8000:8000"
     volumes:
       - uploads:/data/uploads
+      - ./.secrets/tls/server.crt:/run/tls/server.crt:ro
+      - ./.secrets/tls/server.key:/run/tls/server.key:ro
   attacker:
     build: ./attacker
     volumes:

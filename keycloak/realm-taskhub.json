@@ -15,7 +15,7 @@
   "quickLoginCheckMilliSeconds": 1000,
   "maxDeltaTimeSeconds": 43200,
   "permanentLockout": false,
-  "passwordPolicy": "length(12) and notUsername and notEmail and passwordHistory(3)",
+  "passwordPolicy": "length(12) and notUsername and notEmail and passwordHistory(3) and hashAlgorithm(argon2)",
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 28800,
@@ -153,14 +153,14 @@
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
       "redirectUris": [
-        "http://localhost:8000/auth/callback"
+        "https://localhost:8000/auth/callback"
       ],
       "webOrigins": [],
       "frontchannelLogout": false,
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:8000/",
-        "backchannel.logout.url": "http://api:8000/auth/backchannel-logout",
+        "post.logout.redirect.uris": "https://localhost:8000/",
+        "backchannel.logout.url": "https://api:8000/auth/backchannel-logout",
         "backchannel.logout.session.required": "true"
       },
       "protocolMappers": [
@@ -185,7 +185,7 @@
       "directAccessGrantsEnabled": false,
       "attributes": {
         "oauth2.device.authorization.grant.enabled": "true",
-        "backchannel.logout.url": "http://api:8000/auth/backchannel-logout",
+        "backchannel.logout.url": "https://api:8000/auth/backchannel-logout",
         "backchannel.logout.session.required": "true"
       },
       "protocolMappers": [
@@ -231,7 +231,7 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true,
       "attributes": {
-        "backchannel.logout.url": "http://api:8000/auth/backchannel-logout",
+        "backchannel.logout.url": "https://api:8000/auth/backchannel-logout",
         "backchannel.logout.session.required": "true"
       },
       "protocolMappers": [

@@ -10,7 +10,8 @@ from fastapi import Depends, HTTPException, Request
 
 from . import config, db
 
-_jwks = jwt.PyJWKClient(f"{config.OIDC_INTERNAL_URL}/protocol/openid-connect/certs")
+_jwks = jwt.PyJWKClient(f"{config.OIDC_INTERNAL_URL}/protocol/openid-connect/certs",
+                        lifespan=300)       # keys are re-read at least every 5 minutes
 SESSION_COOKIE = "__Host-session"
 LOGOUT_AUDIENCES = ["taskhub-web", "taskhub-cli", "taskhub-tests"]     # clients that send logouts
 
