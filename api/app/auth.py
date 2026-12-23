@@ -12,6 +12,7 @@ from . import config, db
 
 _jwks = jwt.PyJWKClient(f"{config.OIDC_INTERNAL_URL}/protocol/openid-connect/certs")
 SESSION_COOKIE = "__Host-session"
+LOGOUT_AUDIENCES = ["taskhub-web", "taskhub-cli", "taskhub-tests"]     # clients that send logouts
 
 
 # ---------------------------------------------------------------- tokens (API, CLI)
@@ -130,7 +131,7 @@ def backchannel_logout(logout_token: str):
     try:
         key = _jwks.get_signing_key_from_jwt(logout_token).key
         claims = jwt.decode(logout_token, key, algorithms=["RS256"], issuer=config.OIDC_ISSUER,
-                            options={"verify_aud": False, "require": ["iat", "sid", "events"]})
+                            audience=LOGOUT_AUDIENCES, options={"require": ["iat", "sid", "events"]})
     except jwt.PyJWTError:
         raise HTTPException(400, "invalid logout token")
     if "http://schemas.openid.net/event/backchannel-logout" not in claims["events"]:
