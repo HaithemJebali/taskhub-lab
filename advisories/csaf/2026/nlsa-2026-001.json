@@ -1,0 +1,188 @@
+{
+  "document": {
+    "category": "csaf_security_advisory",
+    "csaf_version": "2.0",
+    "publisher": {
+      "category": "vendor",
+      "name": "Nordlicht Software",
+      "namespace": "https://nordlicht.example",
+      "contact_details": "security@nordlicht.example"
+    },
+    "title": "TaskHub CLI: self-update accepts an older signed version (downgrade)",
+    "tracking": {
+      "id": "NLSA-2026-001",
+      "status": "final",
+      "version": "1",
+      "initial_release_date": "2026-12-24T10:00:00.000Z",
+      "current_release_date": "2026-12-24T10:00:00.000Z",
+      "revision_history": [
+        {
+          "number": "1",
+          "date": "2026-12-24T10:00:00.000Z",
+          "summary": "Initial release."
+        }
+      ],
+      "generator": {
+        "engine": {
+          "name": "hand-written, checked with csaf_validator"
+        }
+      }
+    },
+    "lang": "en",
+    "distribution": {
+      "tlp": {
+        "label": "WHITE"
+      },
+      "text": "Public."
+    },
+    "aggregate_severity": {
+      "text": "Medium"
+    },
+    "notes": [
+      {
+        "category": "summary",
+        "title": "Summary",
+        "text": "The self-update function of the TaskHub CLI verified the signature of an update, but not its version. A TaskHub server, or anyone who controls its answers, could offer an older, genuinely signed CLI as a newer version, and the CLI installed it. This reverts fixes made since that older version."
+      },
+      {
+        "category": "description",
+        "title": "Fix",
+        "text": "TaskHub CLI 1.7.1 reads the version from the signed package and installs it only if it is the version offered and newer than the installed one."
+      }
+    ],
+    "references": [
+      {
+        "category": "self",
+        "summary": "This advisory",
+        "url": "https://nordlicht.example/.well-known/csaf/white/2026/nlsa-2026-001.json"
+      },
+      {
+        "category": "external",
+        "summary": "TaskHub security policy",
+        "url": "https://nordlicht.example/security/policy"
+      }
+    ]
+  },
+  "product_tree": {
+    "branches": [
+      {
+        "category": "vendor",
+        "name": "Nordlicht Software",
+        "branches": [
+          {
+            "category": "product_name",
+            "name": "TaskHub CLI",
+            "branches": [
+              {
+                "category": "product_version_range",
+                "name": "vers:pypi/>=1.5.0|<1.7.1",
+                "product": {
+                  "product_id": "CSAFPID-0001",
+                  "name": "TaskHub CLI 1.5.0 to 1.7.0",
+                  "product_identification_helper": {
+                    "purl": "pkg:pypi/taskhub-cli"
+                  }
+                }
+              },
+              {
+                "category": "product_version",
+                "name": "1.7.1",
+                "product": {
+                  "product_id": "CSAFPID-0002",
+                  "name": "TaskHub CLI 1.7.1",
+                  "product_identification_helper": {
+                    "purl": "pkg:pypi/taskhub-cli@1.7.1"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "vulnerabilities": [
+    {
+      "title": "Downgrade through the self-update function",
+      "ids": [
+        {
+          "system_name": "Nordlicht Security Advisory",
+          "text": "NLSA-2026-001"
+        }
+      ],
+      "cwe": {
+        "id": "CWE-345",
+        "name": "Insufficient Verification of Data Authenticity"
+      },
+      "discovery_date": "2026-12-14T00:00:00.000Z",
+      "acknowledgments": [
+        {
+          "names": [
+            "Mira Kowalski"
+          ],
+          "summary": "reported the vulnerability in coordination with Nordlicht"
+        }
+      ],
+      "notes": [
+        {
+          "category": "description",
+          "title": "Details",
+          "text": "The CLI asks the server for the latest version, downloads the package from the URL the server names, and checks the package's signature against Nordlicht's release key. It compared the installed version with the version number in the server's answer, not with the version inside the package. Every release since 1.5.0 is signed, so any of them passed the signature check."
+        }
+      ],
+      "product_status": {
+        "known_affected": [
+          "CSAFPID-0001"
+        ],
+        "fixed": [
+          "CSAFPID-0002"
+        ]
+      },
+      "scores": [
+        {
+          "products": [
+            "CSAFPID-0001"
+          ],
+          "cvss_v3": {
+            "version": "3.1",
+            "vectorString": "CVSS:3.1/AV:N/AC:H/PR:H/UI:R/S:U/C:N/I:H/A:N",
+            "attackVector": "NETWORK",
+            "attackComplexity": "HIGH",
+            "privilegesRequired": "HIGH",
+            "userInteraction": "REQUIRED",
+            "scope": "UNCHANGED",
+            "confidentialityImpact": "NONE",
+            "integrityImpact": "HIGH",
+            "availabilityImpact": "NONE",
+            "baseScore": 4.2,
+            "baseSeverity": "MEDIUM"
+          }
+        }
+      ],
+      "threats": [
+        {
+          "category": "exploit_status",
+          "details": "No exploitation known to Nordlicht.",
+          "date": "2026-12-24T10:00:00.000Z"
+        }
+      ],
+      "remediations": [
+        {
+          "category": "vendor_fix",
+          "details": "Update the TaskHub CLI to 1.7.1: pip install --upgrade taskhub-cli==1.7.1",
+          "product_ids": [
+            "CSAFPID-0001"
+          ],
+          "url": "https://pypi.org/project/taskhub-cli/1.7.1/"
+        },
+        {
+          "category": "workaround",
+          "details": "Until you have updated, do not run 'taskhub self-update'; install updates with pip from PyPI instead.",
+          "product_ids": [
+            "CSAFPID-0001"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -4,7 +4,9 @@ Run against the lab started with "docker compose up -d":
     pytest tests/test_security.py
 """
 import ast
+import datetime
 import html
+import io
 import json
 import os
 import pathlib
@@ -13,6 +15,7 @@ import ssl
 import stat
 import subprocess
 import time
+import zipfile
 
 import httpx
 import pytest
@@ -272,6 +275,17 @@ def test_sr15_release_is_signed():
     release.verify(data, bundle)
     with pytest.raises(release.InvalidRelease):
         release.verify(data.replace(b"one byte", b"one bite"), bundle)
+    # ... and only if the signed package really is the newer version it claims to be (Chapter 16)
+    def wheel(version):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as z:
+            z.writestr(f"taskhub_cli-{version}.dist-info/METADATA",
+                       f"Metadata-Version: 2.1\nName: taskhub-cli\nVersion: {version}\n")
+        return buffer.getvalue()
+    release.check_version(wheel("1.8.0"), "1.8.0", "1.7.1")
+    for package, offered in (("1.5.0", "9.9.9"), ("1.5.0", "1.5.0")):
+        with pytest.raises(release.InvalidRelease):
+            release.check_version(wheel(package), offered, "1.7.1")
 
 
 # ---------------------------------------------------------------- logging, availability, runtime
@@ -299,3 +313,23 @@ def test_sr19_upload_size_is_limited():
 
 def test_sr20_api_container_not_root():
     assert compose("exec", "-T", "api", "id", "-u").strip() not in ("", "0")
+
+
+# ---------------------------------------------------------------- vulnerability handling (Chapter 16)
+def test_sr21_vulnerabilities_can_be_reported():
+    # security.txt (RFC 9116): a contact, and an expiry date in the future but less than a year away
+    r = api().get("/.well-known/security.txt")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/plain")
+    fields = [line.split(": ", 1) for line in r.text.splitlines() if ": " in line]
+    assert any(k == "Contact" for k, _ in fields)
+    expires = datetime.datetime.fromisoformat(dict(fields)["Expires"].replace("Z", "+00:00"))
+    days = (expires - datetime.datetime.now(datetime.timezone.utc)).days
+    assert 0 < days <= 366, f"security.txt expires in {days} days"
+    # the policy behind it
+    policy = (REPO / "docs" / "disclosure-policy.md").read_text()
+    for section in ("How to report", "What happens next", "Safe harbour"):
+        assert section in policy
+    # every advisory passes the CSAF schema validation (exit code 4 = no remote validator configured)
+    for advisory in (REPO / "advisories" / "csaf").rglob("*.json"):
+        result = subprocess.run(["csaf_validator", str(advisory)], capture_output=True, text=True)
+        assert result.returncode & ~4 == 0, result.stdout + result.stderr

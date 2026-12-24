@@ -65,7 +65,10 @@ jobs:
           curl -sSL -o syft.tgz https://github.com/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz
           echo "8bf6b1b9f1cd0b9eaca595f8f4b45f5d2815850a5b0f78d31fac0023772d24e8  syft.tgz" | sha256sum -c
           mkdir -p "$HOME/bin" && tar xzf syft.tgz -C "$HOME/bin" syft && echo "$HOME/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/bin:$PATH"                  # SR-14 makes the SBOM of the image it tests
+          curl -sSL -o csaf.tgz https://github.com/gocsaf/csaf/releases/download/v4.0.0/csaf-4.0.0-gnulinux-amd64.tar.gz
+          echo "c525aa6d3b8f15384c09ce97e73edea674bb2c3b15e974aba13812818827b4e0  csaf.tgz" | sha256sum -c
+          tar xzf csaf.tgz --strip-components=2 -C "$HOME/bin" csaf-4.0.0-gnulinux-amd64/bin-linux-amd64/csaf_validator
+          export PATH="$HOME/bin:$PATH"                  # SR-14 makes an SBOM, SR-21 validates the advisories
           pip install pytest==8.3.4 pyyaml==6.0.2 pip-audit==2.10.1 ./cli
           python -m pytest tests/test_security.py -q
       - name: ZAP baseline

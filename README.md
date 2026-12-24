@@ -40,6 +40,7 @@ Each tag is the state of the lab at the end of a chapter:
 | `ch13` | TaskHub 1.6: security event log, Keycloak events, detection rules (`monitoring/`) |
 | `ch14` | plus automated security tests: Semgrep rules, Bandit, gitleaks, pip-audit, ZAP (`scripts/security-scan.sh`) |
 | `ch15` | TaskHub 1.7: updated dependencies, SBOMs and VEX (`sbom/`), vulnerability policy (`docs/`) |
+| `ch16` | TaskHub 1.7.1: CLI downgrade fixed, disclosure policy, security.txt, CSAF advisory (`advisories/`), CRA reporting playbook |
 
 `git diff ch02 ch03` shows what a chapter changed.
 

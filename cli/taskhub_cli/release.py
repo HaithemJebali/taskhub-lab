@@ -1,7 +1,10 @@
 """Verifies that an update really comes from Nordlicht before it is installed."""
 import base64
+import email.parser
 import hashlib
+import io
 import json
+import zipfile
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization
@@ -33,3 +36,22 @@ def verify(data: bytes, bundle: str) -> None:
         RELEASE_KEY.verify(signature, data, ec.ECDSA(hashes.SHA256()))
     except InvalidSignature:
         raise InvalidRelease("signature is not from Nordlicht's release key")
+
+
+def check_version(wheel: bytes, offered: str, installed: str) -> None:
+    """Refuses a signed but older package: the version inside the wheel must be the one offered,
+    and newer than the installed one. A signature says who built a package, not that it is current."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(wheel)) as z:
+            name = next(n for n in z.namelist() if n.endswith(".dist-info/METADATA"))
+            version = email.parser.Parser().parsestr(z.read(name).decode())["Version"]
+    except (zipfile.BadZipFile, StopIteration, KeyError, UnicodeDecodeError) as e:
+        raise InvalidRelease(f"not a readable wheel: {e}")
+    if version != offered:
+        raise InvalidRelease(f"the package is version {version}, not the offered {offered}")
+    if _tuple(version) <= _tuple(installed):
+        raise InvalidRelease(f"version {version} is not newer than the installed {installed}")
+
+
+def _tuple(v: str):
+    return tuple(int(part) for part in v.split("."))

@@ -178,6 +178,7 @@ def cmd_self_update(args, cfg):
         sys.exit("Download failed")
     try:
         release.verify(wheel.content, bundle.text)
+        release.check_version(wheel.content, info["version"], __version__)    # no downgrades (1.7.1)
     except release.InvalidRelease as e:
         sys.exit(f"Update rejected: {e}")
     path = os.path.join(tempfile.mkdtemp(prefix="taskhub-"), os.path.basename(info["url"]))

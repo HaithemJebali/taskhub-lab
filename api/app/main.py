@@ -1,4 +1,4 @@
-"""TaskHub 1.7 - REST API and web front end."""
+"""TaskHub 1.7.1 - REST API and web front end."""
 import datetime
 import logging
 import os
@@ -10,7 +10,7 @@ from collections import defaultdict, deque
 from fastapi import FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 import jinja2
@@ -22,7 +22,7 @@ from . import access, audit, auth, config, db
 from .auth import Admin, ApiUser, WebUser
 
 HERE = os.path.dirname(__file__)
-app = FastAPI(title="TaskHub", version="1.7.0", debug=config.DEBUG)
+app = FastAPI(title="TaskHub", version="1.7.1", debug=config.DEBUG)
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
 templates = Jinja2Templates(env=jinja2.Environment(                       # Starlette 1.x: pass the environment
     loader=jinja2.FileSystemLoader(os.path.join(HERE, "templates")),
@@ -292,6 +292,23 @@ def api_auth_config():
 @app.get("/api/client/latest")
 def api_client_latest():
     return {"version": config.CLIENT_VERSION, "url": config.CLIENT_URL}
+
+
+# RFC 9116: where security researchers find out how to report a vulnerability (Chapter 16)
+SECURITY_TXT = """Contact: mailto:security@nordlicht.example
+Contact: https://nordlicht.example/security/report
+Expires: 2027-12-01T00:00:00Z
+Encryption: https://nordlicht.example/security/pgp-key.asc
+Policy: https://nordlicht.example/security/policy
+Acknowledgments: https://nordlicht.example/security/thanks
+Preferred-Languages: en, de
+CSAF: https://nordlicht.example/.well-known/csaf/provider-metadata.json
+"""
+
+
+@app.get("/.well-known/security.txt", response_class=PlainTextResponse)
+def security_txt():
+    return SECURITY_TXT
 
 
 # ---------------------------------------------------------------- web: login and logout

@@ -161,6 +161,22 @@
   likelihood: 2
   impact: 2
   chapter: 11
+- id: T25
+  element: CLI
+  stride: Tampering
+  threat: Self-update installs an older, genuinely signed version that a server offers as new (rollback)
+  likelihood: 1
+  impact: 3
+  chapter: 16
+  source: external report NLSA-2026-001
+- id: T26
+  element: CLI
+  stride: Denial of service
+  threat: A compromised server withholds updates and keeps clients on their current version (freeze)
+  likelihood: 1
+  impact: 2
+  chapter: 16
+  accepted: Needs signed, expiring update metadata (TUF). Low risk while CLI updates are also announced in advisories; review at the next major release.
 - id: T24
   element: Cloud platform
   stride: Elevation of privilege

@@ -86,8 +86,8 @@
   cra: "I.I.2(a); I.II.1 SBOM"
   test: test_sr14_no_known_vulnerable_dependencies
 - id: SR-15
-  text: Builds use pinned, hash-checked dependencies; pull request code never sees release credentials; releases are signed and carry provenance.
-  threats: [T15, T16, T18]
+  text: Builds use pinned, hash-checked dependencies; pull request code never sees release credentials; releases are signed and carry provenance; the client installs only signed updates that are newer than itself.
+  threats: [T15, T16, T18, T25]
   asvs: [15.2.4]
   cra: "I.I.2(f); I.II.7 secure distribution of updates"
   test: test_sr15_release_is_signed
@@ -121,3 +121,9 @@
   asvs: [13.2.2]
   cra: "I.I.2(j) limit attack surfaces, (k) reduce impact"
   test: test_sr20_api_container_not_root
+- id: SR-21
+  text: Security researchers can find out how to report a vulnerability, and every fixed vulnerability is published as a valid CSAF advisory.
+  threats: []
+  asvs: [15.1.1]
+  cra: "I.II.4 publish fixed vulnerabilities; I.II.5 CVD policy; I.II.6 contact address; Art. 14(8) inform users"
+  test: test_sr21_vulnerabilities_can_be_reported
