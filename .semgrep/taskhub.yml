@@ -1,0 +1,51 @@
+# TaskHub's own Semgrep rules: one rule for each mistake Part 2 exploited.
+rules:
+  - id: sql-built-from-strings
+    languages: [python]
+    severity: ERROR
+    message: SQL built with an f-string or concatenation - use parameters (%s) or psycopg.sql
+    patterns:
+      - pattern-either:
+          - pattern: $DB.$METHOD(f"...", ...)
+          - pattern: $DB.$METHOD("..." + $X, ...)
+          - pattern: $DB.$METHOD("..." % $X, ...)
+      - metavariable-regex:
+          metavariable: $METHOD
+          regex: ^(query|query_one|execute)$
+  - id: shell-true
+    languages: [python]
+    severity: ERROR
+    message: shell=True passes data to a shell - pass a list of arguments instead
+    pattern: subprocess.$F(..., shell=True, ...)
+  - id: tls-verification-disabled
+    languages: [python]
+    severity: ERROR
+    message: certificate verification is switched off
+    pattern-either:
+      - pattern: httpx.$F(..., verify=False, ...)
+      - pattern: requests.$F(..., verify=False, ...)
+  - id: jinja-safe-filter
+    languages: [generic]
+    paths: {include: ["*.html"]}
+    severity: ERROR
+    message: the safe filter switches off output encoding
+    pattern-regex: \|\s*safe\b
+  - id: debug-enabled
+    languages: [python]
+    severity: WARNING
+    message: debug mode must not be on by default
+    pattern-either:
+      - pattern: DEBUG = True
+      - pattern: FastAPI(..., debug=True, ...)
+  - id: weak-password-hash
+    languages: [python]
+    severity: ERROR
+    message: MD5 and SHA-1 are not password hashing functions
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+  - id: path-from-upload-filename
+    languages: [python]
+    severity: ERROR
+    message: a client's file name is used to build a path
+    pattern: os.path.join(..., $FILE.filename, ...)

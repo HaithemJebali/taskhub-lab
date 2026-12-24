@@ -38,6 +38,7 @@ Each tag is the state of the lab at the end of a chapter:
 | `ch11` | TaskHub 1.4: hardened containers, limits, Kubernetes manifests (`k8s/`) |
 | `ch12` | TaskHub 1.5: hash-locked dependencies, secure pipelines (`ci/github/`), signed client updates |
 | `ch13` | TaskHub 1.6: security event log, Keycloak events, detection rules (`monitoring/`) |
+| `ch14` | plus automated security tests: Semgrep rules, Bandit, gitleaks, pip-audit, ZAP (`scripts/security-scan.sh`) |
 
 `git diff ch02 ch03` shows what a chapter changed.
 

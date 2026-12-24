@@ -5,19 +5,70 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 4 * * *"             # nightly: new vulnerabilities appear without any commit
 permissions:
   contents: read                     # the default token can read the code, nothing else
+
 jobs:
-  test:
+  static:                            # fast checks on the source: minutes, on every push
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
         with:
           persist-credentials: false   # do not leave the token in .git/config for later steps
+          fetch-depth: 0             # the secret scan needs the whole history
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
         with:
           python-version: "3.12"
       - name: Install with hash checking
         run: pip install --require-hashes -r api/requirements.txt
+      - name: Install scanners
+        run: pip install semgrep==1.190.0 bandit==1.9.4 pip-audit==2.10.1 pyyaml==6.0.2
+      - name: SAST - TaskHub's own rules
+        env:
+          SEMGREP_ENABLE_VERSION_CHECK: "0"     # no calls home, see Chapter 14
+        run: semgrep scan --config .semgrep/taskhub.yml --metrics=off --error api cli
+      - name: SAST - Bandit, medium and high
+        run: bandit -q -r api/app cli/taskhub_cli -ll
+      - name: Secrets in the whole history
+        run: |
+          curl -sSL -o gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tgz" | sha256sum -c
+          tar xzf gitleaks.tgz gitleaks && ./gitleaks git --no-banner .
+      - name: Known vulnerabilities in dependencies
+        run: pip-audit -r api/requirements.txt --require-hashes --progress-spinner off
       - name: Threat model trace
-        run: cd threatmodel && pip install pyyaml==6.0.2 && python trace.py
+        run: cd threatmodel && python trace.py
+      - name: Kubernetes manifests keep their hardening
+        run: python k8s/check.py k8s/*.yaml
+
+  acceptance:                        # the running product: the lab, the acceptance tests, a ZAP baseline
+    runs-on: ubuntu-24.04
+    needs: static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Start the lab with throw-away secrets
+        run: |
+          ./scripts/lab-ca.sh
+          for v in POSTGRES_PASSWORD KEYCLOAK_ADMIN_PASSWORD TASKHUB_WEB_CLIENT_SECRET TASKHUB_SUPPORT_CLIENT_SECRET; do
+            echo "$v=$(openssl rand -hex 24)"; done > .env
+          echo "LAB_GID=$(id -g)" >> .env
+          docker compose up -d --build --wait
+      - name: Acceptance tests
+        run: |
+          pip install pytest==8.3.4 pyyaml==6.0.2 ./cli
+          python -m pytest tests/test_security.py -q
+      - name: ZAP baseline
+        run: |
+          curl -sSL -o zap.tgz https://github.com/zaproxy/zaproxy/releases/download/v2.17.1/ZAP_2.17.1_Linux.tar.gz
+          echo "422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58  zap.tgz" | sha256sum -c
+          tar xzf zap.tgz
+          export TASKHUB_TOKEN=$(cd tests && python lab_token.py carol)
+          mkdir -p /tmp/zap && ZAP_2.17.1/zap.sh -cmd -silent -notel -port 8090 -autorun $PWD/zap/baseline.yaml
+          python zap/gate.py /tmp/zap/zap-baseline.json

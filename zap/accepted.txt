@@ -1,0 +1,2 @@
+# ZAP rules whose alerts were reviewed and accepted. One plugin ID per line, with the reason.
+10015  # Re-examine Cache-control: TaskHub sends no-store, which is sufficient (RFC 9111)

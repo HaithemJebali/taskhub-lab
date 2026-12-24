@@ -1,0 +1,31 @@
+# ZAP automation plan: a baseline scan (spider and passive rules, no attacks) of the running lab.
+# Usage: TASKHUB_TOKEN=<access token> zap.sh -cmd -autorun $PWD/zap/baseline.yaml
+env:
+  contexts:
+    - name: taskhub
+      urls: ["https://localhost:8000"]
+  parameters:
+    failOnError: true
+    progressToStdout: false
+jobs:
+  - type: replacer                     # every request carries an access token
+    rules:
+      - description: bearer token
+        matchType: req_header
+        matchString: Authorization
+        replacementString: "Bearer ${TASKHUB_TOKEN}"
+  - type: openapi
+    parameters:
+      apiUrl: https://localhost:8000/openapi.json
+      targetUrl: https://localhost:8000
+  - type: spider
+    parameters:
+      maxDuration: 2
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 5
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /tmp/zap
+      reportFile: zap-baseline

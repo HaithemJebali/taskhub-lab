@@ -42,13 +42,6 @@ async def bind_request(request: Request, call_next):
     return await call_next(request)
 
 
-@app.middleware("http")
-async def security_headers(request: Request, call_next):
-    response = await call_next(request)
-    response.headers.update(SECURITY_HEADERS)
-    return response
-
-
 _requests: dict[str, deque] = defaultdict(deque)
 
 
@@ -77,6 +70,16 @@ async def rate_limit(request: Request, call_next):
     return await call_next(request)
 
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Added last, so it runs outermost: also answers of the rate limiter get the headers."""
+    response = await call_next(request)
+    response.headers.update(SECURITY_HEADERS)
+    if not request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store"     # task data must not stay in caches
+    return response
+
+
 @app.exception_handler(RequestValidationError)
 async def input_rejected(request: Request, exc: RequestValidationError):
     """Invalid input is logged - unexpected fields often mean somebody is probing."""
@@ -90,14 +93,16 @@ async def internal_error(request: Request, exc: Exception):
     """Unexpected errors: full details in the log, a reference number for the client."""
     ref = secrets.token_hex(4)
     log.exception("internal error %s on %s %s", ref, request.method, request.url.path)
-    return JSONResponse({"detail": "internal error", "reference": ref}, status_code=500)
+    return JSONResponse({"detail": "internal error", "reference": ref}, status_code=500,
+                        headers=SECURITY_HEADERS)     # this answer bypasses the middlewares
 
 
 def comment_format(body: str) -> Markup:
     """Escapes a comment completely, then allows **bold** and line breaks - nothing else."""
     html = str(escape(body))
     html = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", html)
-    return Markup(html.replace("\n", "<br>"))
+    # reviewed: the text was escaped completely two lines above, the result is safe markup
+    return Markup(html.replace("\n", "<br>"))   # nosec B704
 
 
 templates.env.filters["comment_format"] = comment_format
