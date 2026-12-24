@@ -10,7 +10,7 @@ part required by Annex VII comes from.
 | 1 | General description: intended purpose, versions, user information and instructions (Annex II) | `docs/security-guide.md`, `docs/support-policy.md`, release notes |
 | 2(a) | Design, development and production, including system architecture and how components interact | Chapter 2 architecture and data flow diagram, `threatmodel/` |
 | 2(b) | Vulnerability handling: SBOM, coordinated disclosure policy, contact address, secure distribution of updates | `sbom/`, `docs/vulnerability-policy.md`, `docs/disclosure-policy.md`, `ci/release.yml`, `advisories/` |
-| 2(c) | Production and monitoring processes and their validation | `ci/ci.yml`, `ci/release.yml`, `reports/security-scan.txt` |
+| 2(c) | Production and monitoring processes and their validation | `ci/ci.yml`, `ci/release.yml`, `reports/security-scan.txt`, repository settings (below) |
 | 3 | Cybersecurity risk assessment (Article 13(2)) and how Annex I Part I applies | `threatmodel/threats.yaml`, `threatmodel/requirements.yaml`, `reports/trace.txt`, `annex-i.md` |
 | 4 | Information taken into account to determine the support period | `docs/support-policy.md` (reasoning below) |
 | 5 | Harmonised standards, common specifications or other specifications applied | below |
@@ -43,3 +43,15 @@ years that CRA Article 13(8) sets as the rule.
 No harmonised standard for the CRA had been cited in the Official Journal when this release was
 assessed, so no presumption of conformity is claimed; the standards above are applied as state of the art.
 Re-check this list for every release.
+
+## Repository and pipeline settings (Chapter 12)
+
+These settings live in GitHub, not in Git. Export or screenshot them for every release and add them
+to `out/taskhub-<version>/settings/`:
+
+- branch protection on `main`: pull request with at least one review, required checks `static` and
+  `acceptance`, no force pushes, no deletion
+- tag protection for `v*`: only maintainers create release tags
+- environment `release`: required reviewers; the signing key and password exist only there
+- Actions: "Require approval for all outside collaborators" for workflow runs from forks;
+  default token permissions read-only
