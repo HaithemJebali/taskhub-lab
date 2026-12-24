@@ -14,3 +14,4 @@ dist/
 # the companion repository ships no encrypted secrets: yours are encrypted for your own age key
 secrets/*.sops.env
 sbom/out/
+docs/technical-file/out/

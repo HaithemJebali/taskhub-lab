@@ -1,0 +1,132 @@
+# CRA Annex I -> how TaskHub meets it -> where the evidence is.
+# Evidence paths are relative to the technical file (out/taskhub-<version>/); build.py checks that each exists.
+part_1:
+  - id: "I.1"
+    requirement: Designed, developed and produced to ensure an appropriate level of cybersecurity based on the risks
+    measure: Threat model and risk assessment, security requirements traced to threats and tests
+    status: met
+    evidence: [threatmodel/threats.yaml, threatmodel/requirements.yaml, reports/trace.txt]
+  - id: "I.2(a)"
+    requirement: Made available without known exploitable vulnerabilities
+    measure: SBOM-based check of every release, triage and VEX, release gate
+    status: met
+    sr: [SR-14]
+    evidence: [sbom/taskhub-api.cdx.json, reports/sbom-audit.txt, reports/tests.xml]
+  - id: "I.2(b)"
+    requirement: Secure by default configuration, with the possibility to reset to the original state
+    measure: Debug off, TLS only, limits on, hardened containers; redeploy restores the original state
+    status: met
+    sr: [SR-13, SR-19, SR-20]
+    evidence: [docs/security-guide.md, reports/tests.xml]
+  - id: "I.2(c)"
+    requirement: Vulnerabilities can be addressed through security updates, where applicable automatic by default, with notification and postponement
+    measure: Cloud service updated by Nordlicht; self-hosted images and CLI updated by the customer, signed; advisories announce every update
+    status: partly met
+    justification: The CLI updates on request (taskhub self-update), not automatically. Customers' IT usually distributes software itself. An update notice in the CLI is planned for 1.8.
+    sr: [SR-15]
+    evidence: [docs/support-policy.md, docs/security-guide.md, reports/tests.xml]
+  - id: "I.2(d)"
+    requirement: Protection from unauthorised access by appropriate control mechanisms; report possible unauthorised access
+    measure: OIDC with Keycloak, MFA for admins, object-level access control, lockout; failed access logged and detected
+    status: met
+    sr: [SR-01, SR-02, SR-06, SR-07, SR-08, SR-11, SR-18]
+    evidence: [reports/tests.xml, monitoring/log-inventory.md]
+  - id: "I.2(e)"
+    requirement: Confidentiality of stored, transmitted and processed data
+    measure: TLS for all connections, Argon2 passwords, secrets encrypted with SOPS, no secrets in the repository
+    status: met
+    sr: [SR-09, SR-10, SR-16]
+    evidence: [reports/tests.xml, reports/security-scan.txt]
+  - id: "I.2(f)"
+    requirement: Integrity of data, commands, programs and configuration; report corruption
+    measure: Input validation, CSRF protection, signed releases and updates with version check, hash-locked builds
+    status: met
+    sr: [SR-03, SR-04, SR-05, SR-12, SR-15, SR-17]
+    evidence: [reports/tests.xml]
+  - id: "I.2(g)"
+    requirement: Process only data that is adequate, relevant and limited (data minimisation)
+    measure: Only name and e-mail of users; logs record which fields changed, never content
+    status: met
+    evidence: [monitoring/log-inventory.md]
+  - id: "I.2(h)"
+    requirement: Availability of essential functions, including resilience against denial of service
+    measure: Rate limits, upload limits, resource limits for containers
+    status: met
+    sr: [SR-19]
+    evidence: [reports/tests.xml]
+  - id: "I.2(i)"
+    requirement: Minimise the negative impact on the availability of other devices or networks
+    measure: No outbound connections except to Keycloak; network policies; bounded resource use
+    status: met
+    sr: [SR-20]
+    evidence: [reports/tests.xml]
+  - id: "I.2(j)"
+    requirement: Limit attack surfaces, including external interfaces
+    measure: Only API and Keycloak exposed; database internal; no pip, no shell tools used at run time
+    status: met
+    sr: [SR-20]
+    evidence: [reports/tests.xml, sbom/taskhub-api.cdx.json]
+  - id: "I.2(k)"
+    requirement: Reduce the impact of an incident using exploitation mitigation mechanisms
+    measure: Non-root, read-only file system, no capabilities, separate networks, Pod Security restricted
+    status: met
+    sr: [SR-20]
+    evidence: [reports/tests.xml]
+  - id: "I.2(l)"
+    requirement: Record and monitor relevant internal activity, with an opt-out for the user
+    measure: Structured security event log, Keycloak events, detection rules
+    status: met
+    justification: No opt-out for security events, because they are needed to operate a multi-customer service securely; documented in the security guide.
+    sr: [SR-18]
+    evidence: [monitoring/log-inventory.md, reports/tests.xml]
+  - id: "I.2(m)"
+    requirement: Users can securely and easily remove all data and settings permanently, and transfer data
+    measure: Export through the API and pg_dump; documented removal of users and of whole installations
+    status: partly met
+    justification: Removal and export are documented procedures, not product functions. A self-service export and tenant deletion for the cloud service is planned.
+    evidence: [docs/security-guide.md]
+part_2:
+  - id: "II.1"
+    requirement: Identify and document vulnerabilities and components, including an SBOM
+    measure: SBOMs of image and CLI for every release
+    status: met
+    evidence: [sbom/taskhub-api.cdx.json, sbom/taskhub-cli.cdx.json]
+  - id: "II.2"
+    requirement: Address and remediate vulnerabilities without delay; security updates separate from functionality updates
+    measure: Vulnerability policy with deadlines; patch releases
+    status: met
+    evidence: [docs/vulnerability-policy.md, vex]
+  - id: "II.3"
+    requirement: Effective and regular tests and reviews of security
+    measure: Acceptance tests, SAST, secret scan, dependency check, DAST baseline on every change and nightly
+    status: met
+    evidence: [reports/tests.xml, reports/security-scan.txt, ci/ci.yml]
+  - id: "II.4"
+    requirement: Publicly disclose fixed vulnerabilities once an update is available
+    measure: CSAF advisories with description, products, impact, severity and remediation
+    status: met
+    sr: [SR-21]
+    evidence: [advisories, reports/csaf.txt]
+  - id: "II.5"
+    requirement: A policy on coordinated vulnerability disclosure
+    measure: Disclosure policy with response times, timeline and safe harbour
+    status: met
+    sr: [SR-21]
+    evidence: [docs/disclosure-policy.md]
+  - id: "II.6"
+    requirement: Facilitate the sharing of information about vulnerabilities, including a contact address
+    measure: security.txt, security@ address, GitHub private vulnerability reporting
+    status: met
+    sr: [SR-21]
+    evidence: [docs/disclosure-policy.md, reports/tests.xml]
+  - id: "II.7"
+    requirement: Mechanisms to distribute updates securely
+    measure: Signed images and CLI, provenance, version check against downgrades
+    status: met
+    sr: [SR-15]
+    evidence: [ci/release.yml, reports/tests.xml]
+  - id: "II.8"
+    requirement: Security updates disseminated without delay, free of charge, with advisory messages
+    measure: Free patch releases within the version line, announced by advisory
+    status: met
+    evidence: [docs/support-policy.md, advisories]
