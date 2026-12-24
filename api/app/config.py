@@ -4,8 +4,8 @@ import os
 DATABASE_URL = os.environ["DATABASE_URL"]          # from the deployment's secrets, never a default
 UPLOAD_DIR = os.environ.get("UPLOAD_DIR", "/data/uploads")
 DEBUG = os.environ.get("TASKHUB_DEBUG") == "1"     # never in production
-CLIENT_VERSION = "1.6.0"
-CLIENT_URL = "https://downloads.nordlicht.example/taskhub/taskhub_cli-1.6.0-py3-none-any.whl"
+CLIENT_VERSION = "1.7.0"
+CLIENT_URL = "https://downloads.nordlicht.example/taskhub/taskhub_cli-1.7.0-py3-none-any.whl"
 
 # OpenID Connect: Keycloak realm "taskhub"
 OIDC_ISSUER = os.environ["OIDC_ISSUER"]                    # as it appears in tokens

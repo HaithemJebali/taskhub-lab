@@ -9,6 +9,7 @@ import json
 import os
 import pathlib
 import re
+import ssl
 import stat
 import subprocess
 import time
@@ -23,7 +24,8 @@ REPO = pathlib.Path(__file__).resolve().parent.parent
 CLI_SOURCE = REPO / "cli" / "taskhub_cli" / "main.py"
 ENV = dict(line.split("=", 1) for line in (REPO / ".env").read_text().split()
            if "=" in line) if (REPO / ".env").exists() else {}
-CA = os.environ.get("TASKHUB_CA", str(REPO / ".secrets" / "tls" / "ca.crt"))   # the lab CA
+CA_FILE = os.environ.get("TASKHUB_CA", str(REPO / ".secrets" / "tls" / "ca.crt"))   # the lab CA
+CA = ssl.create_default_context(cafile=CA_FILE) if os.path.exists(CA_FILE) else True
 
 USERS = {                                      # lab accounts in keycloak/realm-taskhub.json
     "alice": ("alice@nordlicht.example", "Alice-Admin-Lab-26"),
@@ -233,6 +235,22 @@ def test_sr17_cli_uses_no_shell():
     shell = [n.lineno for n in ast.walk(tree) if isinstance(n, ast.keyword)
              and n.arg == "shell" and getattr(n.value, "value", False) is True]
     assert shell == []
+
+
+def test_sr14_no_known_vulnerable_dependencies(tmp_path):
+    """SR-14: the image that runs - not requirements.txt - has no open known vulnerabilities."""
+    image = re.search(r"image: (taskhub-api:\S+)", (REPO / "compose.yaml").read_text()).group(1)
+    version = image.split(":")[1]
+    sbom = tmp_path / "sbom.cdx.json"
+    subprocess.run(["syft", "scan", f"docker:{image}", "-q", "-o", f"cyclonedx-json={sbom}"],
+                   check=True, timeout=300, env={**os.environ, "SYFT_FILE_METADATA_SELECTION": "none",
+                                                   "SYFT_CHECK_FOR_APP_UPDATE": "false"})
+    vex = REPO / "sbom" / "vex" / f"taskhub-{version}.vex.cdx.json"
+    audit = subprocess.run(["python", str(REPO / "sbom" / "audit.py"), str(sbom),
+                            *([str(vex)] if vex.exists() else [])],
+                           capture_output=True, text=True, timeout=300)
+    assert "Python components checked" in audit.stdout, audit.stderr
+    assert audit.returncode == 0, audit.stdout
 
 
 def test_sr15_release_is_signed():

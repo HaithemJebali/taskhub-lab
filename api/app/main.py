@@ -1,4 +1,4 @@
-"""TaskHub 1.6 - REST API and web front end."""
+"""TaskHub 1.7 - REST API and web front end."""
 import datetime
 import logging
 import os
@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+import jinja2
 from markupsafe import Markup, escape
 from psycopg import sql
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,9 +22,11 @@ from . import access, audit, auth, config, db
 from .auth import Admin, ApiUser, WebUser
 
 HERE = os.path.dirname(__file__)
-app = FastAPI(title="TaskHub", version="1.6.0", debug=config.DEBUG)
+app = FastAPI(title="TaskHub", version="1.7.0", debug=config.DEBUG)
 app.mount("/static", StaticFiles(directory=os.path.join(HERE, "static")), name="static")
-templates = Jinja2Templates(directory=os.path.join(HERE, "templates"), auto_reload=False)
+templates = Jinja2Templates(env=jinja2.Environment(                       # Starlette 1.x: pass the environment
+    loader=jinja2.FileSystemLoader(os.path.join(HERE, "templates")),
+    autoescape=True, auto_reload=False))
 log = logging.getLogger("taskhub")
 
 SECURITY_HEADERS = {
@@ -334,22 +337,22 @@ def web_index(request: Request):
     try:
         user = auth.web_user(request)
     except HTTPException:
-        return templates.TemplateResponse("login.html", {"request": request})
-    return templates.TemplateResponse("projects.html", {
-        "request": request, "user": user, "projects": api_projects(user)})
+        return templates.TemplateResponse(request, "login.html")
+    return templates.TemplateResponse(request, "projects.html", {
+        "user": user, "projects": api_projects(user)})
 
 
 @app.get("/projects/{project_id}", response_class=HTMLResponse)
 def web_project(request: Request, project_id: int, user=WebUser):
-    return templates.TemplateResponse("project.html", {
-        "request": request, "user": user, "project": access.project(user, project_id),
+    return templates.TemplateResponse(request, "project.html", {
+        "user": user, "project": access.project(user, project_id),
         "tasks": api_project_tasks(project_id, user)})
 
 
 @app.get("/tasks/{task_id}", response_class=HTMLResponse)
 def web_task(request: Request, task_id: int, user=WebUser):
-    return templates.TemplateResponse("task.html", {
-        "request": request, "user": user, "task": access.task(user, task_id),
+    return templates.TemplateResponse(request, "task.html", {
+        "user": user, "task": access.task(user, task_id),
         "comments": api_comments(task_id, user),
         "attachments": db.query("SELECT id, filename FROM attachments WHERE task_id = %s ORDER BY id",
                                 (task_id,))})

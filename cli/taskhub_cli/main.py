@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 import re
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -35,7 +36,7 @@ def save_config(cfg):
 
 def tls(cfg):
     """Certificate check: the system's trusted CAs, or the CA file of a private installation."""
-    return cfg.get("ca_file") or True
+    return ssl.create_default_context(cafile=cfg["ca_file"]) if cfg.get("ca_file") else True
 
 
 def oidc(cfg, path):

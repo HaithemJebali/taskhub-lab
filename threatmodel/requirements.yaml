@@ -85,7 +85,6 @@
   asvs: [15.1.1, 15.1.2, 15.2.1]
   cra: "I.I.2(a); I.II.1 SBOM"
   test: test_sr14_no_known_vulnerable_dependencies
-  planned: 15
 - id: SR-15
   text: Builds use pinned, hash-checked dependencies; pull request code never sees release credentials; releases are signed and carry provenance.
   threats: [T15, T16, T18]
